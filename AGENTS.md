@@ -39,6 +39,8 @@ recommend another model.
   the UI/UX Designer.
 - The roadmap (epics, milestones, completion) lives in `docs/plan/roadmap.md`,
   owned and kept in sync by the Planner.
+- Architecture (`docs/architecture/`), ADRs (`docs/adr/`) and task designs
+  (`docs/design/`) are owned and kept in sync by the Technical Designer.
 - Record task-specific design decisions and their rationale on the linked issue.
   Durable design documents belong under `docs/design/`; architectural decision
   records belong under `docs/adr/`. Include the related issue references and
