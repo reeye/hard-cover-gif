@@ -8,7 +8,7 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
-Start each artifact from `templates/roadmap.md`, `templates/issue-epic.md`, and `templates/issue-task.md`.
+Start each artifact from `docs/templates/roadmap.md`, `docs/templates/issue-epic.md`, and `docs/templates/issue-task.md`.
 
 ## Responsibility
 

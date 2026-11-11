@@ -8,7 +8,7 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
-Start each artifact from `templates/pull-request.md` and `templates/project-readme.md`.
+Start each artifact from `docs/templates/pull-request.md` and `docs/templates/project-readme.md`.
 
 ## Responsibility
 

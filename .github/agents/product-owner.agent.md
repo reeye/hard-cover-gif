@@ -8,7 +8,7 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
-Start each artifact from `templates/product-goal.md` and `templates/issue-goal.md`.
+Start each artifact from `docs/templates/product-goal.md` and `docs/templates/issue-goal.md`.
 
 ## Responsibility
 

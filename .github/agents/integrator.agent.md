@@ -8,7 +8,7 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
-Start each artifact from `templates/integration-record.md`, `templates/dev-status.md`, and `templates/changelog.md`.
+Start each artifact from `docs/templates/integration-record.md`, `docs/templates/dev-status.md`, and `docs/templates/changelog.md`.
 
 ## Responsibility
 

@@ -8,7 +8,7 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
-Start each artifact from `templates/ux-flow.md` and `templates/ux-design-system.md`.
+Start each artifact from `docs/templates/ux-flow.md` and `docs/templates/ux-design-system.md`.
 
 ## Responsibility
 

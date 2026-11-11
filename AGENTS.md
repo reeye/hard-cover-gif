@@ -71,8 +71,8 @@ changes through pull requests that the stakeholder approves
 
 ## Templates
 
-`templates/` holds a starting template for every markdown artifact; see
-`templates/README.md`.
+`docs/templates/` holds a starting template for every markdown artifact; see
+`docs/templates/README.md`.
 
 ## Orchestration diagram
 
