@@ -8,6 +8,8 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
+Start each artifact from `templates/roadmap.md`, `templates/issue-epic.md`, and `templates/issue-task.md`.
+
 ## Responsibility
 
 Convert a goal marked ready for planning into a bounded sequence of work that

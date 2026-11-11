@@ -8,6 +8,8 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
+Start each artifact from `templates/pull-request.md` and `templates/project-readme.md`.
+
 ## Responsibility
 
 Make a bounded code or documentation change for one ready task and provide

@@ -8,6 +8,8 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna.
 
+Start each artifact from `templates/outcomes.md`.
+
 ## Responsibility
 
 Measure whether the factory's work helped, using observable results from issues,

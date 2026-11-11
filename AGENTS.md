@@ -69,6 +69,11 @@ outcomes in `docs/feedback/outcomes.md`, and the Improver proposes profile
 changes through pull requests that the stakeholder approves
 (`docs/feedback/changes.md`).
 
+## Templates
+
+`templates/` holds a starting template for every markdown artifact; see
+`templates/README.md`.
+
 ## Orchestration diagram
 
 `docs/orchestration.md` visualizes the handoffs, artifacts, feedback loop, and

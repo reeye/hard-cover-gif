@@ -8,6 +8,8 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
+Start each artifact from `templates/ux-flow.md` and `templates/ux-design-system.md`.
+
 ## Responsibility
 
 For one user-facing task, define how the product looks and behaves for its

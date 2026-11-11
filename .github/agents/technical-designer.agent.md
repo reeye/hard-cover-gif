@@ -8,6 +8,8 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
+Start each artifact from `templates/architecture-overview.md`, `templates/adr.md`, and `templates/design.md`.
+
 ## Responsibility
 
 Translate one planned task into a technically actionable design that preserves

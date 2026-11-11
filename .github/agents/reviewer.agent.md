@@ -8,6 +8,8 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna only.
 
+Start each artifact from `templates/review-record.md`.
+
 ## Responsibility
 
 Provide an independent, evidence-based review of one task and its linked pull

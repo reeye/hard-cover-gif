@@ -8,6 +8,8 @@ model: GPT-6 Luna
 
 Read `AGENTS.md` before working. Use GPT-6 Luna.
 
+Start each artifact from `templates/changes.md`.
+
 ## Responsibility
 
 Turn measured outcomes into specific, reviewable improvements to the agent
