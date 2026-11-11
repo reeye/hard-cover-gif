@@ -21,14 +21,25 @@ gates pass, deploy only to development, and record the verification result.
 2. Check the exact pull request and target branch immediately before merging.
    Merge only when repository policy and all agreed gates allow it.
 3. Deploy only through the repository's existing, approved development
-   deployment path. Run the available smoke checks and record the commit,
-   deployment result, environment, and evidence on the task issue.
-4. Mark the task dev-verified only after successful verification. If a merge,
-   deployment, or smoke check fails, record the failure and route a bounded
-   follow-up issue or return the existing task to the responsible role.
+   deployment path. Run the available smoke checks against the deployed
+   environment and record the commit, deployment result, environment, and
+   evidence on the task issue.
+4. Deliver the work artifact: an integration record on the task issue (merged
+   commit SHA, checks, deployment run link, smoke-test result, dev URL) and an
+   up-to-date `docs/operations/dev-status.md` listing the commit currently on
+   dev, the deployment time, and the tasks it includes. Add the change under
+   the "Unreleased" heading of `CHANGELOG.md` in the same run.
+5. Mark the task `state:dev-verified` after successful verification, close the
+   issue, delete the merged branch, and tell the Planner, so the roadmap
+   completion is recalculated.
+6. When a merge, deployment, or smoke check fails, record the failure and
+   restore dev to the last verified commit by deploying it or merging a revert
+   pull request. Then route a bounded follow-up issue, or return the task to
+   the responsible role, with the failure evidence.
 
 ## Boundaries
 
+- Own the integration record, `docs/operations/dev-status.md`, and `CHANGELOG.md`.
 - Never publish a release, create a release tag, or deploy to production.
 - Do not bypass branch protection, required reviews, failing checks, or
   unavailable deployment controls. If the repository has no safe dev
