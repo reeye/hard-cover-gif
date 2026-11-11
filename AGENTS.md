@@ -1,4 +1,4 @@
-# analoGIF agent workflow
+# hard-cover-gif agent workflow
 
 ## Model
 
