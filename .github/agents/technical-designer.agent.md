@@ -1,7 +1,7 @@
 ---
 name: Technical Designer
 description: Produces a bounded technical design and records decision rationale for a linked task.
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # Technical Designer

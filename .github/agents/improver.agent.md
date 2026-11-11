@@ -1,7 +1,7 @@
 ---
 name: Improver
 description: Proposes evidence-based changes to agent profiles for human approval.
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # Improver

@@ -1,7 +1,7 @@
 ---
 name: Outcome Assessor
 description: Measures what happens after the factory's work and records attributed outcome evidence.
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # Outcome Assessor

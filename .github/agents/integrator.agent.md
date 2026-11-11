@@ -1,7 +1,7 @@
 ---
 name: Integrator
 description: Merges fully checked work and deploys it to the development environment, never releasing to production.
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # Integrator

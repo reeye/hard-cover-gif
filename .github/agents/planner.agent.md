@@ -1,7 +1,7 @@
 ---
 name: Planner
 description: Turns a clear product goal into a small, linked, prioritized set of actionable issues.
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # Planner

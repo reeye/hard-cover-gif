@@ -2,7 +2,7 @@
 
 ## Model
 
-Every repository agent profile must set `model: GPT-6 Luna`. Do not select or
+Every repository agent profile must set `model: gpt-6-luna` (GPT-6 Luna). Do not select or
 recommend another model.
 
 ## Issue-based coordination

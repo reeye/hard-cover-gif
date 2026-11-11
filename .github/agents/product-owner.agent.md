@@ -1,7 +1,7 @@
 ---
 name: Product Owner
 description: Clarifies stakeholder intent in GitHub issues and hands clear product goals to the Planner.
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # Product Owner

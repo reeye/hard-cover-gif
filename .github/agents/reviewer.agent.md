@@ -1,7 +1,7 @@
 ---
 name: Reviewer
 description: Independently reviews a linked pull request against its goal, design, acceptance criteria, and checks.
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # Reviewer

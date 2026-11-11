@@ -1,7 +1,7 @@
 ---
 name: <Role name>
 description: <One sentence describing the role and its result.>
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # <Role name>

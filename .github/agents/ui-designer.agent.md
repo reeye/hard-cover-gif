@@ -1,7 +1,7 @@
 ---
 name: UI/UX Designer
 description: Designs user flows, screens, interaction states, and the design system for user-facing tasks.
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # UI/UX Designer

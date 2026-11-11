@@ -1,7 +1,7 @@
 ---
 name: Implementer
 description: Implements one ready task, runs its checks, and opens a linked pull request.
-model: GPT-6 Luna
+model: gpt-6-luna
 ---
 
 # Implementer
