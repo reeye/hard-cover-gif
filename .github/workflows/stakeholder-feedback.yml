@@ -7,10 +7,29 @@ on:
   issue_comment:
     types: [created]
   issues:
-    types: [unlabeled]
+    types: [labeled, unlabeled]
 
 permissions:
   contents: read
+  issues: write
+
+jobs:
+  notify-stakeholder:
+    if: >
+      github.event_name == 'issues' && github.event.action == 'labeled' &&
+      github.event.label.name == 'state:needs-stakeholder-input'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the stakeholder to run the interview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          OWNER: ${{ github.repository_owner }}
+        run: >
+          gh issue comment "$ISSUE" --repo "$REPO" --body
+          "@$OWNER this issue is waiting for your input. Reply here, or run the
+          \`stakeholder-interview\` prompt to answer all open questions in one session."
 
 jobs:
   clear-label-on-reply:
@@ -30,6 +49,7 @@ jobs:
   resume-agent:
     if: >
       github.event_name == 'issues' &&
+      github.event.action == 'unlabeled' &&
       github.event.label.name == 'state:needs-stakeholder-input' &&
       !contains(github.event.issue.labels.*.name, 'agent:product-owner')
     runs-on: ubuntu-latest
