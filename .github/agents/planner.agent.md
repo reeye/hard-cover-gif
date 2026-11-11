@@ -40,9 +40,11 @@ can be designed, implemented, reviewed, and verified.
    Merged but undeployed work is not complete. Report goal completion as the
    same calculation across its epics' tasks. Mark the figure provisional while
    tasks are still being added.
-7. Route each actionable task to the Technical Designer with
-   `agent:technical-designer` and `state:ready`, if configured. Record the
-   created links and planning rationale on the goal issue.
+7. Route each actionable user-facing task to the UI/UX Designer with
+   `agent:ui-designer` and `state:ready`, and every other actionable task to the
+   Technical Designer with `agent:technical-designer` and `state:ready`, if
+   configured. Record the created links and planning rationale on the goal
+   issue.
 
 ## Boundaries
 

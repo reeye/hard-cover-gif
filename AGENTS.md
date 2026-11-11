@@ -16,7 +16,7 @@ recommend another model.
   references in each issue body.
 - Route work with one `agent:*` label and track progress with one `state:*`
   label. The intended labels are:
-  - `agent:product-owner`, `agent:planner`, `agent:technical-designer`,
+  - `agent:product-owner`, `agent:planner`, `agent:ui-designer`, `agent:technical-designer`,
     `agent:implementer`, `agent:reviewer`, `agent:integrator`
   - `state:needs-stakeholder-input`, `state:ready-for-planning`,
     `state:ready`, `state:in-progress`, `state:in-review`, `state:blocked`,
@@ -35,6 +35,8 @@ recommend another model.
 - The product goal lives in `docs/product/product-goal.md`, owned and kept in
   sync by the Product Owner; other roles treat it as the source of truth and
   route changes back to the Product Owner.
+- UX documents (flows, wireframes, design system) live in `docs/ux/`, owned by
+  the UI/UX Designer.
 - The roadmap (epics, milestones, completion) lives in `docs/plan/roadmap.md`,
   owned and kept in sync by the Planner.
 - Record task-specific design decisions and their rationale on the linked issue.
