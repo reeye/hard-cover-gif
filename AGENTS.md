@@ -35,6 +35,8 @@ recommend another model.
 - The product goal lives in `docs/product/product-goal.md`, owned and kept in
   sync by the Product Owner; other roles treat it as the source of truth and
   route changes back to the Product Owner.
+- The roadmap (epics, milestones, completion) lives in `docs/plan/roadmap.md`,
+  owned and kept in sync by the Planner.
 - Record task-specific design decisions and their rationale on the linked issue.
   Durable design documents belong under `docs/design/`; architectural decision
   records belong under `docs/adr/`. Include the related issue references and

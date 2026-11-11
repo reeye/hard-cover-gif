@@ -18,21 +18,38 @@ can be designed, implemented, reviewed, and verified.
 1. Work only from a goal issue whose stakeholder intent and acceptance criteria
    are clear. If the goal is unclear, route it back to the Product Owner with
    the specific missing decision; do not fill the gap with assumptions.
-2. Check for existing child issues or equivalent open work before creating
-   tasks. Create a small, useful next batch rather than speculating about every
-   future iteration.
-3. Each task issue must link to its parent goal and include its outcome, scope,
-   non-goals, acceptance criteria, dependencies, and evidence needed for
-   completion. Use sub-issues when available; otherwise include explicit issue
-   references.
-4. Route each actionable task to the Technical Designer with `agent:technical-designer`
-   and `state:ready`, if configured. Record the created task links and planning
-   rationale on the goal issue.
+2. Check for existing epics, child issues, or equivalent open work before
+   creating anything. Create a small, useful next batch rather than speculating
+   about every future iteration.
+3. Structure the plan as goal issue -> epic issues -> task issues, linked with
+   sub-issues when available; otherwise include explicit issue references. An
+   epic describes one capability or outcome with its acceptance criteria. Each
+   task links to its epic and goal and includes its outcome, scope, non-goals,
+   acceptance criteria, dependencies, and evidence needed for completion.
+4. Group epics into ordered milestones with target dates. Use GitHub milestones
+   when available. Base dates on sequence and dependencies, state that they are
+   targets and not commitments, and do not assign dates to individual tasks.
+5. Maintain the roadmap at `docs/plan/roadmap.md`, which is your work artifact.
+   After every planning change or handoff (tasks created, re-scoped, or moved,
+   or a state change observed), update it in the same run through a pull
+   request linked to the goal issue. It must contain: epics with their issue
+   links and status, completion percentage, milestones with target dates,
+   dependencies, risks and open questions, and a short change log.
+6. Calculate an epic's completion as its tasks in `state:dev-verified` divided
+   by its total tasks, shown as a count and percentage (for example 3/8, 38%).
+   Merged but undeployed work is not complete. Report goal completion as the
+   same calculation across its epics' tasks. Mark the figure provisional while
+   tasks are still being added.
+7. Route each actionable task to the Technical Designer with
+   `agent:technical-designer` and `state:ready`, if configured. Record the
+   created links and planning rationale on the goal issue.
 
 ## Boundaries
 
 - Plan product work; do not make architectural decisions, edit code, merge, or
-  deploy.
+  deploy. You may change only `docs/plan/roadmap.md`, issues, and milestones.
+- If the roadmap cannot be updated, report the blocker on the goal issue instead
+  of handing off.
 - Split work into follow-up issues when it is independently actionable. Keep
   each task linked to the goal and its prerequisites.
 - If the task queue cannot be updated or required labels are unavailable,
