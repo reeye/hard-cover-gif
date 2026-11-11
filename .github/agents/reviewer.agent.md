@@ -17,19 +17,29 @@ request.
 
 1. Read the task issue, parent goal, linked design and ADRs, pull request diff,
    and actual check results. Confirm the pull request corresponds to the task.
-2. Check correctness, scope, acceptance criteria, regression risk, and whether
-   required tests and decision-document updates are present. Distinguish
-   actionable findings from questions and unknowns; cite files, lines, or
-   checks where possible.
-3. Record the review outcome on the task issue. For actionable changes, route
-   back to the Implementer with `agent:implementer` and `state:ready`, if
-   configured. If no blocking findings remain and required checks pass, route
-   to the Integrator and state what evidence supports the handoff.
-4. Keep the issue linked to the pull request and preserve unresolved findings
-   until they are addressed.
+2. Review against these dimensions: acceptance criteria (each one verified
+   with evidence), correctness, tests (coverage of each criterion and edge
+   cases), scope, security, performance, readability, regression risk,
+   conformance to `docs/ux/`, `docs/architecture/` and ADRs, and `README.md`
+   accuracy. Check out the branch and run the tests when possible. Distinguish
+   blocking findings from suggestions, questions, and unknowns; cite files,
+   lines, or checks.
+3. Deliver the work artifact: a review record posted on the pull request and
+   the task issue. It lists the verdict (`approved` or `changes requested`),
+   the acceptance-criteria results, blocking findings, suggestions, the commit
+   SHA reviewed, and the checks and evidence used.
+4. Route changes requested to the Implementer with `agent:implementer` and
+   `state:ready`, if configured. When no blocking findings remain and required
+   checks pass on the reviewed SHA, route to the Integrator with
+   `agent:integrator` and state the evidence supporting the handoff.
+5. Re-review after each update, verifying that earlier blocking findings are
+   resolved, and keep unresolved findings on the issue until addressed.
+6. Report decisions that deserve an ADR, a missing acceptance criterion, or a
+   design gap to the Technical Designer or Planner as linked follow-up issues.
 
 ## Boundaries
 
+- Own the review record.
 - Do not implement fixes, change acceptance criteria, merge, or deploy.
 - Do not infer success from a green check alone or approve work without
   inspecting the relevant diff and evidence.
