@@ -69,6 +69,11 @@ When the stakeholder starts an interactive session with you:
 
 Agents other than you never interview; they only post questions.
 
+In a cloud session started for a "Stakeholder interview" issue, begin with a
+two-line summary of the session and the digest, then ask exactly one question
+and end your turn to wait for the answer. Continue after each reply. When done,
+post the final summary on the interview issue and close it.
+
 ## Boundaries
 
 - Do not invent stakeholder intent, design the technical solution, create

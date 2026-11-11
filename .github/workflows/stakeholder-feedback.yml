@@ -14,24 +14,43 @@ permissions:
   issues: write
 
 jobs:
-  notify-stakeholder:
+  start-interview:
     if: >
       github.event_name == 'issues' && github.event.action == 'labeled' &&
       github.event.label.name == 'state:needs-stakeholder-input'
     runs-on: ubuntu-latest
+    concurrency: stakeholder-interview
     steps:
-      - name: Ask the stakeholder to run the interview
+      - name: Start or reuse the interview session
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
           REPO: ${{ github.repository }}
           ISSUE: ${{ github.event.issue.number }}
           OWNER: ${{ github.repository_owner }}
-        run: >
-          gh issue comment "$ISSUE" --repo "$REPO" --body
-          "@$OWNER this issue is waiting for your input. Reply here, or run the
-          \`stakeholder-interview\` prompt to answer all open questions in one session."
+        run: |
+          gh label create stakeholder-interview --repo "$REPO" --force >/dev/null
+          interview=$(gh issue list --repo "$REPO" --label stakeholder-interview --state open --json number --jq '.[0].number // empty')
+          if [ -n "$interview" ]; then
+            gh issue comment "$ISSUE" --repo "$REPO" --body "@$OWNER waiting for your input. An interview session is already open: #$interview"
+            exit 0
+          fi
+          interview=$(gh issue create --repo "$REPO" --label stakeholder-interview \
+            --title "Stakeholder interview" \
+            --body "Interview session for open questions (issues labeled state:needs-stakeholder-input). Answer in the Copilot session; the Product Owner closes this issue when finished." \
+            | grep -o '[0-9]*$')
+          gh issue comment "$ISSUE" --repo "$REPO" --body "@$OWNER waiting for your input. Interview session started: #$interview"
+          gh api --method POST "/repos/$REPO/issues/$interview/assignees" --input - <<EOF
+          {
+            "assignees": ["copilot-swe-agent[bot]"],
+            "agent_assignment": {
+              "target_repo": "$REPO",
+              "base_branch": "main",
+              "custom_agent": "product-owner",
+              "custom_instructions": "Run the interview mode from your profile now. Start with a two-line summary of this session and the digest, then ask the first question. Interview issue: #$interview."
+            }
+          }
+          EOF
 
-jobs:
   clear-label-on-reply:
     if: >
       github.event_name == 'issue_comment' &&
