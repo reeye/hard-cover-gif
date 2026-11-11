@@ -17,7 +17,8 @@ recommend another model.
 - Route work with one `agent:*` label and track progress with one `state:*`
   label. The intended labels are:
   - `agent:product-owner`, `agent:planner`, `agent:ui-designer`, `agent:technical-designer`,
-    `agent:implementer`, `agent:reviewer`, `agent:integrator`
+    `agent:implementer`, `agent:reviewer`, `agent:integrator`,
+    `agent:outcome-assessor`, `agent:improver`
   - `state:needs-stakeholder-input`, `state:ready-for-planning`,
     `state:ready`, `state:in-progress`, `state:in-review`, `state:blocked`,
     `state:dev-verified`
@@ -60,3 +61,10 @@ recommend another model.
   workflow, permissions, model requirement, or delivery boundary.
 - Stop and report ambiguous goals, missing access, failed gates, and uncertain
   writes or deployments. Do not retry an uncertain mutation automatically.
+
+## Feedback loop
+
+After the factory has completed tasks, the Outcome Assessor records measured
+outcomes in `docs/feedback/outcomes.md`, and the Improver proposes profile
+changes through pull requests that the stakeholder approves
+(`docs/feedback/changes.md`).
