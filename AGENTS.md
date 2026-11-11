@@ -68,3 +68,8 @@ After the factory has completed tasks, the Outcome Assessor records measured
 outcomes in `docs/feedback/outcomes.md`, and the Improver proposes profile
 changes through pull requests that the stakeholder approves
 (`docs/feedback/changes.md`).
+
+## Orchestration diagram
+
+`docs/orchestration.md` visualizes the handoffs, artifacts, feedback loop, and
+delivery path.
