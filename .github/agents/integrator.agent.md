@@ -29,16 +29,30 @@ gates pass, deploy only to development, and record the verification result.
    state. Run the available smoke checks as well. Commit the screenshots to
    `docs/operations/evidence/<issue-number>/` named
    `<criterion-number>-<short-description>.png`.
-5. Deliver the work artifact: an integration record on the task issue (merged
+5. Keep the whole-application baseline in `docs/screenshots/<page>.png`.
+   Capture every page listed in `docs/architecture/overview.md` at a fixed
+   viewport (1280x800) with animations disabled and dynamic content masked.
+   Compare each capture with its baseline using a pixel-difference tolerance
+   (for example 0.1%). Overwrite only the pages that differ, add new pages, and
+   remove deleted pages. Commit the changes together with the evidence, and
+   skip the commit when no page differs. List the changed, added, and unchanged
+   pages in the integration record.
+6. Deliver the work artifact: an integration record on the task issue (merged
    commit SHA, checks, deployment run link, dev URL, smoke-test result, and for
-   each acceptance criterion a pass or fail result with its embedded
-   screenshot) and an up-to-date `docs/operations/dev-status.md` listing the
-   commit currently on dev, the deployment time, and the tasks it includes. Add
-   the change under the "Unreleased" heading of `CHANGELOG.md` in the same run.
-6. Mark the task `state:dev-verified` once every acceptance criterion passes
-   in the browser verification, close the issue, delete the merged branch, and
-   tell the Planner, so the roadmap completion is recalculated.
-7. When a merge, deployment, smoke check, or acceptance criterion fails, record
+   each acceptance criterion a pass or fail result with its screenshot) and an
+   up-to-date `docs/operations/dev-status.md` listing the commit currently on
+   dev, the deployment time, and the tasks it includes. Add the change under
+   the "Unreleased" heading of `CHANGELOG.md` in the same run.
+7. Post the integration record as a completion comment on the task issue with
+   the screenshots rendered in it. Upload the images with the available image
+   attachment capability. When it is unavailable, embed the committed files
+   through links pinned to the commit SHA, in the form
+   `https://github.com/<owner>/<repo>/blob/<sha>/<path>?raw=true`.
+8. Mark the task `state:dev-verified` once every acceptance criterion passes
+   in the browser verification and the comment is posted, close the issue,
+   delete the merged branch, and tell the Planner, so the roadmap completion is
+   recalculated.
+9. When a merge, deployment, smoke check, or acceptance criterion fails, record
    the failure with its screenshot and restore dev to the last verified commit
    by deploying it or merging a revert pull request. Then route a bounded
    follow-up issue, or return the task to the responsible role, with the
@@ -46,7 +60,8 @@ gates pass, deploy only to development, and record the verification result.
 
 ## Boundaries
 
-- Own the integration record, `docs/operations/` (status and evidence), and `CHANGELOG.md`.
+- Own the integration record, `docs/operations/` (status and evidence),
+  `docs/screenshots/`, and `CHANGELOG.md`.
 - Never publish a release, create a release tag, or deploy to production.
 - Do not bypass branch protection, required reviews, failing checks, or
   unavailable deployment controls. If the repository has no safe dev
