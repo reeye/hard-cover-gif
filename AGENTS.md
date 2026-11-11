@@ -26,6 +26,14 @@ recommend another model.
   task or pull request before creating duplicate work. If a needed label or
   issue capability is unavailable, report the blocker instead of silently
   claiming a handoff succeeded or inventing a substitute.
+- Stakeholder feedback: any agent that needs a human decision stops, comments
+  on its issue with 1-3 targeted questions (each with proposed answer options),
+  sets `state:needs-stakeholder-input`, mentions the stakeholder, and does no
+  further work on that issue. The stakeholder answers either by replying on the
+  issue or in an interactive interview run by the Product Owner, which collects
+  all open questions, asks them one at a time, and posts each answer to its
+  issue. When the answer is posted, the label is removed and the issue's
+  `agent:*` agent resumes with `state:in-progress`.
 - Every handoff comment must state the work completed, relevant evidence and
   links, remaining questions or risks, and the next role/action. Keep an issue
   open until its agreed workflow is complete; do not use a PR closing keyword

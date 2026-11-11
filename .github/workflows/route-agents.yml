@@ -13,7 +13,8 @@ permissions:
 
 jobs:
   route:
-    if: startsWith(github.event.label.name, 'agent:')
+    # The Product Owner works interactively with the stakeholder, not as a cloud agent.
+    if: startsWith(github.event.label.name, 'agent:') && github.event.label.name != 'agent:product-owner'
     runs-on: ubuntu-latest
     steps:
       - name: Assign issue to the matching custom agent

@@ -1,0 +1,60 @@
+name: Stakeholder feedback
+
+# Resumes an agent once the stakeholder has answered its question.
+# Uses COPILOT_ASSIGN_TOKEN so that label changes trigger further workflows.
+
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  clear-label-on-reply:
+    if: >
+      github.event_name == 'issue_comment' &&
+      github.event.comment.user.login == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, 'state:needs-stakeholder-input')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove the waiting label
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: gh issue edit "$ISSUE" --repo "$REPO" --remove-label "state:needs-stakeholder-input"
+
+  resume-agent:
+    if: >
+      github.event_name == 'issues' &&
+      github.event.label.name == 'state:needs-stakeholder-input' &&
+      !contains(github.event.issue.labels.*.name, 'agent:product-owner')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-assign the issue to its agent
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          LABELS: ${{ join(github.event.issue.labels.*.name, ' ') }}
+        run: |
+          agent=$(tr ' ' '\n' <<< "$LABELS" | grep '^agent:' | head -1)
+          [ -n "$agent" ] || { echo "No agent label on #$ISSUE"; exit 0; }
+          agent="${agent#agent:}"
+          gh api --method DELETE "/repos/$REPO/issues/$ISSUE/assignees" \
+            --input - <<< '{"assignees":["copilot-swe-agent[bot]"]}' >/dev/null
+          gh issue edit "$ISSUE" --repo "$REPO" --add-label "state:in-progress"
+          gh api --method POST "/repos/$REPO/issues/$ISSUE/assignees" --input - <<EOF
+          {
+            "assignees": ["copilot-swe-agent[bot]"],
+            "agent_assignment": {
+              "target_repo": "$REPO",
+              "base_branch": "main",
+              "custom_agent": "$agent",
+              "custom_instructions": "The stakeholder answered your question on issue #$ISSUE. Read the latest comments and continue."
+            }
+          }
+          EOF

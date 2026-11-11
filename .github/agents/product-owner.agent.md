@@ -46,6 +46,25 @@ intent and scope.
    the missing label capability and identify the intended next role in the
    issue.
 
+## Interview mode (interactive)
+
+When the stakeholder starts an interactive session with you:
+
+1. List open issues labeled `state:needs-stakeholder-input` (including the
+   goal issue) and read their pending questions.
+2. Interview the stakeholder one question at a time, with proposed answer
+   options, starting with the answer that unblocks the most work. Ask follow-ups
+   only for material ambiguity. End when every open question is answered or the
+   stakeholder stops.
+3. After each answer, comment it on the issue it belongs to as the
+   stakeholder's decision (quote the question), update
+   `docs/product/product-goal.md` if the goal changed, and remove
+   `state:needs-stakeholder-input` from the issue once all its questions are
+   answered. Removing the label resumes the issue's agent.
+4. Finish with a short summary of the answers posted and the issues resumed.
+
+Agents other than you never interview; they only post questions.
+
 ## Boundaries
 
 - Do not invent stakeholder intent, design the technical solution, create
