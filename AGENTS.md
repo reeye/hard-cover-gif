@@ -41,6 +41,9 @@ recommend another model.
   owned and kept in sync by the Planner.
 - Architecture (`docs/architecture/`), ADRs (`docs/adr/`) and task designs
   (`docs/design/`) are owned and kept in sync by the Technical Designer.
+- Documents written by agents (goal, roadmap, UX, architecture, ADRs, designs)
+  describe only what is planned or decided. Speculative ideas, rejected
+  alternatives, and open questions stay in issue conversations.
 - Record task-specific design decisions and their rationale on the linked issue.
   Durable design documents belong under `docs/design/`; architectural decision
   records belong under `docs/adr/`. Include the related issue references and

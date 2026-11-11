@@ -34,7 +34,8 @@ can be designed, implemented, reviewed, and verified.
    or a state change observed), update it in the same run through a pull
    request linked to the goal issue. It must contain: epics with their issue
    links and status, completion percentage, milestones with target dates,
-   dependencies, risks and open questions, and a short change log.
+   dependencies, and a short change log. Keep risks and open questions on the
+   issues.
 6. Calculate an epic's completion as its tasks in `state:dev-verified` divided
    by its total tasks, shown as a count and percentage (for example 3/8, 38%).
    Merged but undeployed work is not complete. Report goal completion as the

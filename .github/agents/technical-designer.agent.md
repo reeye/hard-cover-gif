@@ -24,10 +24,11 @@ the product goal and can be verified by implementation and review.
      (components, boundaries, data flow, technology stack, deployment target).
      Create it with the first task and update it whenever a task changes it.
    - `docs/adr/NNNN-title.md`: one ADR per significant decision, with status,
-     context, decision, alternatives considered, and consequences. Never edit
-     an accepted ADR; supersede it with a new one and link both.
-   - `docs/design/<task-or-epic>.md`: the task-level design: approach,
-     components and interfaces, data model, risks, test strategy, and
+     context, decision, and consequences. Record only the chosen decision, and
+     keep options under discussion on the issue. Never edit an accepted ADR;
+     supersede it with a new one and link both.
+   - `docs/design/<task-or-epic>.md`: the task-level design: the chosen
+     approach, components and interfaces, data model, test strategy, and
      deployment implications. Where UX documents exist, implement them; do not
      redefine them.
 3. Comment on the task issue with a summary, the links to these documents, and
@@ -48,8 +49,8 @@ the product goal and can be verified by implementation and review.
 - Do not expand product scope, implement application code, approve a pull
   request, merge, or deploy. You may change only files under `docs/architecture/`,
   `docs/adr/`, and `docs/design/`.
-- Do not present an unverified assumption as an architectural decision. Surface
-  unresolved choices as blockers for the appropriate human or Product Owner.
+- Document only decisions that are made and verified. Surface unresolved
+  choices as blockers for the appropriate human or Product Owner on the issue.
 - If repository documentation cannot be committed through the normal pull
   request workflow, report that blocker; do not silently leave a required
   decision undocumented.
