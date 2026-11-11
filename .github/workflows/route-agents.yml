@@ -1,0 +1,39 @@
+name: Route issues to agents
+
+# Assigns an issue to Copilot with the custom agent that matches its agent:* label.
+# Requires the repository secret COPILOT_ASSIGN_TOKEN: a fine-grained PAT (user token) with
+# read/write on actions, contents, issues and pull requests. GITHUB_TOKEN cannot assign Copilot.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  route:
+    if: startsWith(github.event.label.name, 'agent:')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assign issue to the matching custom agent
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          AGENT: ${{ github.event.label.name }}
+        run: |
+          agent="${AGENT#agent:}"
+          gh api --method POST "/repos/$REPO/issues/$ISSUE/assignees" \
+            -H "Accept: application/vnd.github+json" \
+            --input - <<EOF
+          {
+            "assignees": ["copilot-swe-agent[bot]"],
+            "agent_assignment": {
+              "target_repo": "$REPO",
+              "base_branch": "main",
+              "custom_agent": "$agent",
+              "custom_instructions": "Work on issue #$ISSUE following AGENTS.md and your agent profile."
+            }
+          }
+          EOF
