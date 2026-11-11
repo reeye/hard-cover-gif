@@ -32,6 +32,9 @@ recommend another model.
 
 ## Decisions and delivery boundaries
 
+- The product goal lives in `docs/product/product-goal.md`, owned and kept in
+  sync by the Product Owner; other roles treat it as the source of truth and
+  route changes back to the Product Owner.
 - Record task-specific design decisions and their rationale on the linked issue.
   Durable design documents belong under `docs/design/`; architectural decision
   records belong under `docs/adr/`. Include the related issue references and
