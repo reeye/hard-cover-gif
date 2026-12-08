@@ -1,0 +1,65 @@
+name: Deploy development site
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: development-site
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Verify site entry point
+        run: test -s site/index.html
+
+      - name: Upload site artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: development-site
+          path: site/
+          if-no-files-found: error
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: package
+    runs-on: ubuntu-latest
+    environment:
+      name: development
+      url: https://reeye.github.io/hard-cover-gif-int/
+    steps:
+      - name: Download packaged site
+        uses: actions/download-artifact@v4
+        with:
+          name: development-site
+          path: public
+
+      - name: Publish to development repository
+        env:
+          DEPLOY_KEY: ${{ secrets.INT_REPO_DEPLOY_KEY }}
+        run: |
+          set -eu
+          test -n "$DEPLOY_KEY"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          git -C public init
+          git -C public checkout -b gh-pages
+          git -C public config user.name "github-actions[bot]"
+          git -C public config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C public add .
+          git -C public commit -m "Deploy development site from ${GITHUB_SHA}"
+          git -C public remote add origin git@github.com:reeye/hard-cover-gif-int.git
+          git -C public push --force origin gh-pages
