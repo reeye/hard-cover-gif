@@ -21,6 +21,14 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v6
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22.x"
+
+      - name: Run application tests
+        run: npm test
+
       - name: Verify site entry point
         run: test -s site/index.html
 
