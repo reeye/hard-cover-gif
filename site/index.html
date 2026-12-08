@@ -3,46 +3,193 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f6f2e9">
-    <title>Hard Cover GIF — Coming soon</title>
-    <style>
-      :root {
-        color-scheme: light;
-        font-family: Georgia, "Times New Roman", serif;
-        background: #f6f2e9;
-        color: #25231f;
-      }
-
-      body {
-        min-height: 100vh;
-        margin: 0;
-        display: grid;
-        place-items: center;
-      }
-
-      main {
-        max-width: 38rem;
-        padding: 3rem 1.5rem;
-        text-align: center;
-      }
-
-      h1 {
-        margin: 0;
-        font-size: clamp(2.5rem, 8vw, 5rem);
-        letter-spacing: -0.06em;
-      }
-
-      p {
-        margin: 1.25rem 0 0;
-        color: #625e55;
-        font: 1.125rem/1.6 system-ui, sans-serif;
-      }
-    </style>
+    <meta name="theme-color" content="#f4f0e6">
+    <meta name="description" content="Make a barrier-grid animation from your images, right in your browser.">
+    <title>Hard Cover GIF — Make a barrier-grid animation</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./js/app.mjs"></script>
   </head>
   <body>
-    <main>
-      <h1>Hard Cover GIF</h1>
-      <p>Coming soon — make barrier-grid animations from your own images.</p>
+    <header class="site-header">
+      <a class="wordmark" href="./" aria-label="Hard Cover GIF home">
+        <span class="wordmark-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>Hard Cover <b>GIF</b></span>
+      </a>
+      <span class="local-badge"><span aria-hidden="true"></span> Images stay on this device</span>
+    </header>
+
+    <main class="page-shell">
+      <section class="hero" aria-labelledby="page-title">
+        <p class="eyebrow">A small tool for a little analog magic</p>
+        <h1 id="page-title">Make your images <em>move.</em></h1>
+        <p class="hero-copy">Turn two to four pictures into a barrier-grid animation. Preview it here, then download the artwork and transparent overlay ready to print.</p>
+        <div class="hero-ornament" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      </section>
+
+      <div class="workflow">
+        <section class="step-card" aria-labelledby="source-title">
+          <div class="step-heading">
+            <span class="step-number">01</span>
+            <div>
+              <p class="eyebrow">Start with your pictures</p>
+              <h2 id="source-title">Choose 2–4 frames</h2>
+            </div>
+          </div>
+          <p class="section-copy">Pick still images, or one animated GIF. Your files are opened and processed locally; nothing is uploaded.</p>
+
+          <label class="upload-zone" id="drop-zone" for="source-files">
+            <input id="source-files" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple>
+            <span class="upload-icon" aria-hidden="true">＋</span>
+            <span class="upload-title">Choose images</span>
+            <span class="upload-detail">or drop them here · PNG, JPG, WebP, or GIF</span>
+          </label>
+          <p id="source-message" class="status-message" role="status" aria-live="polite">Choose 2–4 still images, or one GIF with at least two frames.</p>
+          <div id="frame-list" class="frame-list" aria-label="Available source frames"></div>
+          <p id="selection-summary" class="selection-summary" aria-live="polite" hidden></p>
+        </section>
+
+        <section class="step-card" aria-labelledby="crop-title">
+          <div class="step-heading">
+            <span class="step-number">02</span>
+            <div>
+              <p class="eyebrow">Keep every frame consistent</p>
+              <h2 id="crop-title">Crop & position</h2>
+            </div>
+          </div>
+          <p class="section-copy">Set one shared crop for every selected frame. Use the same zoom and focal point to keep the animation steady.</p>
+
+          <div class="crop-layout">
+            <div class="crop-preview-shell">
+              <canvas id="crop-preview" class="crop-preview" width="800" height="600" role="img" aria-label="Preview of the shared crop"></canvas>
+              <p id="crop-placeholder" class="canvas-placeholder">Your shared crop preview will appear here.</p>
+            </div>
+            <div class="crop-controls">
+              <div class="dimension-row">
+                <label class="field">
+                  <span>Width <small>px</small></span>
+                  <input id="canvas-width" type="number" min="256" max="1600" step="1" value="800" inputmode="numeric">
+                </label>
+                <span class="dimension-times" aria-hidden="true">×</span>
+                <label class="field">
+                  <span>Height <small>px</small></span>
+                  <input id="canvas-height" type="number" min="256" max="1600" step="1" value="600" inputmode="numeric">
+                </label>
+              </div>
+              <label class="range-field" for="crop-zoom">
+                <span class="range-title">Shared zoom <output id="zoom-value" for="crop-zoom">1.00×</output></span>
+                <input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1">
+              </label>
+              <label class="range-field" for="crop-focus-x">
+                <span class="range-title">Horizontal position <output id="focus-x-value" for="crop-focus-x">50%</output></span>
+                <input id="crop-focus-x" type="range" min="0" max="100" step="1" value="50">
+              </label>
+              <label class="range-field" for="crop-focus-y">
+                <span class="range-title">Vertical position <output id="focus-y-value" for="crop-focus-y">50%</output></span>
+                <input id="crop-focus-y" type="range" min="0" max="100" step="1" value="50">
+              </label>
+              <p id="square-note" class="field-note" hidden>Circular mode uses a centered square crop.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-card settings-card" aria-labelledby="pattern-title">
+          <div class="step-heading">
+            <span class="step-number">03</span>
+            <div>
+              <p class="eyebrow">Choose the reveal pattern</p>
+              <h2 id="pattern-title">Set up your grid</h2>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <label class="field" for="pattern-mode">
+              <span>Pattern</span>
+              <select id="pattern-mode">
+                <option value="linear">Straight line</option>
+                <option value="radial">Circular / radial</option>
+              </select>
+            </label>
+            <label class="field" id="orientation-field" for="orientation">
+              <span>Barrier lines</span>
+              <select id="orientation">
+                <option value="vertical">Vertical</option>
+                <option value="horizontal">Horizontal</option>
+              </select>
+            </label>
+
+            <label class="field" for="print-width">
+              <span>Composite print width</span>
+              <span class="input-with-suffix"><input id="print-width" type="number" min="25" max="300" step="1" value="100" inputmode="decimal"><span>mm</span></span>
+            </label>
+
+            <div class="field" id="slice-settings">
+              <label for="slice-width"><span>Slice width</span></label>
+              <div class="input-pair">
+                <input id="slice-width" type="number" min="0.1" max="20" step="0.1" value="0.5" inputmode="decimal">
+                <select id="slice-unit" aria-label="Slice width unit">
+                  <option value="mm">mm</option>
+                  <option value="px">px</option>
+                </select>
+              </div>
+              <small class="field-note">Each opening is one slice; each barrier is the remaining frame slices.</small>
+            </div>
+
+            <div class="field" id="radial-settings" hidden>
+              <label for="radial-cycles"><span>Radial cycles</span></label>
+              <span class="input-with-suffix"><input id="radial-cycles" type="number" min="8" max="128" step="1" value="48" inputmode="numeric"><span>around</span></span>
+              <small class="field-note">Each cycle repeats all selected frames in equal-angle sectors.</small>
+            </div>
+          </div>
+          <p id="pattern-help" class="pattern-help">The overlay moves across the image, perpendicular to the barrier lines.</p>
+          <div class="generate-row">
+            <p id="generate-message" class="status-message" role="status" aria-live="polite">Choose at least two frames to get started.</p>
+            <button id="generate-button" class="primary-button" type="button" disabled>Make my animation <span aria-hidden="true">↗</span></button>
+          </div>
+        </section>
+
+        <section id="results" class="step-card results-card" aria-labelledby="preview-title" hidden>
+          <div class="step-heading results-heading">
+            <span class="step-number">04</span>
+            <div>
+              <p class="eyebrow">The moment of truth</p>
+              <h2 id="preview-title">Preview your animation</h2>
+            </div>
+            <button id="replay-button" class="quiet-button" type="button">↻ Replay</button>
+          </div>
+          <p class="section-copy">The overlay makes one pass, then stops. Drag it with a mouse or touch, or use the arrow keys to inspect each frame.</p>
+
+          <div class="preview-wrap">
+            <canvas id="preview-canvas" width="800" height="600" tabindex="0" role="img" aria-label="Barrier-grid animation preview. Drag or use arrow keys to move the overlay."></canvas>
+            <p class="preview-hint"><span aria-hidden="true">↔</span> Drag the overlay to explore</p>
+          </div>
+          <p id="output-summary" class="output-summary" aria-live="polite"></p>
+
+          <div class="download-row">
+            <button id="download-composite" class="secondary-button" type="button"><span aria-hidden="true">↓</span> Download composite PNG</button>
+            <button id="download-overlay" class="secondary-button" type="button"><span aria-hidden="true">↓</span> Download overlay PNG</button>
+          </div>
+
+          <div class="print-note">
+            <div class="print-note-icon" aria-hidden="true">✳</div>
+            <div>
+              <h3>Print & align</h3>
+              <ol>
+                <li>Print the composite at <strong id="print-width-instructions">100 mm</strong> wide. Choose actual size / 100% — do not use “fit to page”.</li>
+                <li>Print the overlay PNG on transparent film at the same scale. The download includes print-size metadata for both images.</li>
+                <li>Align the overlay’s center over the composite. Slide it for a straight pattern, or rotate it around the center for a circular pattern.</li>
+              </ol>
+            </div>
+          </div>
+          <p id="download-message" class="status-message" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <p class="privacy-note"><span aria-hidden="true">◉</span> Your pictures never leave your browser. Refreshing this page clears them.</p>
     </main>
+
+    <footer class="site-footer">
+      <span>Hard Cover GIF</span>
+      <span>Made for the joy of seeing things move.</span>
+    </footer>
   </body>
 </html>

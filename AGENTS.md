@@ -1,7 +1,7 @@
 # Repository guidance
 
-- Product scope and acceptance criteria are in `docs/product/product-goal.md`; keep implementation aligned with the browser-based barrier-grid animation/stereography tool and static GitHub Pages hosting constraint.
-- The repository currently has no application source, package manifest, build/test configuration, or CI workflow. Do not assume developer commands; use the commands introduced by the chosen stack.
+- Product scope and acceptance criteria are in `docs/product/product-goal.md`; keep implementation aligned with the browser-based barrier-grid animation tool and static GitHub Pages hosting constraint.
+- The static browser app lives in `site/`; `npm test` runs the dependency-free Node tests. Keep image processing in the browser and the deployed site as static files.
 
 ## Agent skills
 

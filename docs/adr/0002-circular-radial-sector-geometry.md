@@ -1,0 +1,3 @@
+# Circular radial sectors and density
+
+Circular mode interlaces the selected frames into repeating equal-angle radial sectors, starting at the rightmost horizontal axis and proceeding clockwise; the overlay leaves one sector transparent and makes the other _n_ − 1 sectors opaque for _n_ frames. Users set the number of complete frame-order cycles around the circle (48 by default), rather than reusing linear millimeter/pixel slice width, because angular sector width—not linear width—defines the reveal. The overlay is a centered disk with radius equal to the square composite's corner radius, inside a square PNG of side `ceil(√2 × composite side)`, so the composite stays covered throughout a full fixed-center rotation.

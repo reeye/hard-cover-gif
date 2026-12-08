@@ -1,0 +1,10 @@
+{
+  "name": "hard-cover-gif",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node tests/core.test.mjs"
+  }
+}
