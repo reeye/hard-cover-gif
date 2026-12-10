@@ -29,7 +29,7 @@ const result = createComposite({
   width: 4,
   height: 1,
   mode: "linear",
-  orientation: "vertical",
+  movement: "horizontal",
   slicePx: 1,
 });
 
@@ -46,7 +46,7 @@ const overlay = createLinearOverlay({
   height: 1,
   frameCount: 3,
   slicePx: 1,
-  orientation: "vertical",
+  movement: "horizontal",
 });
 
 assertPixelsEqual(
@@ -60,12 +60,126 @@ if (overlay.width !== 9 || overlay.height !== 1 || overlay.travelPx !== 3 || ove
 
 console.log("Passed: linear overlay openings and movement allowance.");
 
+function solidImageFrame(width, height, color) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let offset = 0; offset < data.length; offset += 4) {
+    data.set([...color, 255], offset);
+  }
+  return { data };
+}
+
+function modulo(value, divisor) {
+  return ((value % divisor) + divisor) % divisor;
+}
+
+const patternFrameColors = [[12, 34, 56], [210, 180, 90]];
+const patternFrames = patternFrameColors.map((color) => solidImageFrame(4, 4, color));
+const expectedLinearPatterns = {
+  straight: {
+    horizontal: ["0101", "0101", "0101", "0101"],
+    vertical: ["0000", "1111", "0000", "1111"],
+  },
+  sinus: {
+    horizontal: ["1010", "1010", "0101", "0101"],
+    vertical: ["1100", "0011", "1100", "0011"],
+  },
+  chessboard: {
+    horizontal: ["0101", "1010", "0101", "1010"],
+    vertical: ["0101", "1010", "0101", "1010"],
+  },
+  zigzag: {
+    horizontal: ["0101", "1010", "1010", "0101"],
+    vertical: ["0110", "1001", "0110", "1001"],
+  },
+};
+
+for (const [barrierPattern, expectedByMovement] of Object.entries(expectedLinearPatterns)) {
+  for (const [movement, expectedRows] of Object.entries(expectedByMovement)) {
+    const expectedGrid = expectedRows.map((row) => Array.from(row, Number));
+    const expectedComposite = expectedGrid.flatMap((row) => row.flatMap((frameIndex) => [
+      ...patternFrameColors[frameIndex],
+      255,
+    ]));
+    const composite = createComposite({
+      frames: patternFrames,
+      width: 4,
+      height: 4,
+      mode: "linear",
+      movement,
+      barrierPattern,
+      slicePx: 1,
+    });
+    assertPixelsEqual(
+      composite.data,
+      expectedComposite,
+      `${barrierPattern} composite follows ${movement} movement and selected-frame order.`,
+    );
+
+    const overlay = createLinearOverlay({
+      width: 4,
+      height: 4,
+      frameCount: patternFrames.length,
+      slicePx: 1,
+      movement,
+      barrierPattern,
+    });
+    const alignmentOffset = 2;
+    const expectedOverlayWidth = movement === "horizontal" ? 8 : 4;
+    const expectedOverlayHeight = movement === "vertical" ? 8 : 4;
+    if (overlay.width !== expectedOverlayWidth || overlay.height !== expectedOverlayHeight
+      || overlay.travelPx !== 2 || overlay.alignmentOffset !== alignmentOffset) {
+      throw new Error(`${barrierPattern} overlay extends along ${movement} movement and stays centered.`);
+    }
+
+    const expectedAlpha = [];
+    for (let y = 0; y < overlay.height; y += 1) {
+      for (let x = 0; x < overlay.width; x += 1) {
+        const alongCoordinate = movement === "horizontal" ? x : y;
+        const framePosition = modulo(alongCoordinate - alignmentOffset, patternFrames.length);
+        const frameIndex = movement === "horizontal"
+          ? expectedGrid[y][framePosition]
+          : expectedGrid[framePosition][x];
+        expectedAlpha.push(frameIndex === 0 ? 0 : 255);
+      }
+    }
+    const actualAlpha = Array.from({ length: overlay.width * overlay.height }, (_, index) => overlay.data[index * 4 + 3]);
+    assertPixelsEqual(
+      actualAlpha,
+      expectedAlpha,
+      `${barrierPattern} overlay alpha matches its ${movement} composite geometry.`,
+    );
+    for (let offset = 0; offset < overlay.data.length; offset += 4) {
+      if (overlay.data[offset] !== 0 || overlay.data[offset + 1] !== 0 || overlay.data[offset + 2] !== 0) {
+        throw new Error(`${barrierPattern} overlay barriers are black for ${movement} movement.`);
+      }
+    }
+  }
+}
+
+console.log("Passed: straight, sinus, chessboard, and zigzag geometry in both movement directions.");
+
+const selectedOrderColors = [[0, 0, 255], [255, 0, 0], [0, 255, 0]];
+const selectedOrderFrames = selectedOrderColors.map((color) => solidImageFrame(6, 1, color));
+const selectedOrderComposite = createComposite({
+  frames: selectedOrderFrames,
+  width: 6,
+  height: 1,
+  mode: "linear",
+  movement: "horizontal",
+  slicePx: 1,
+});
+assertPixelsEqual(
+  selectedOrderComposite.data,
+  Array.from({ length: 6 }, (_, index) => [...selectedOrderColors[index % selectedOrderColors.length], 255]).flat(),
+  "Linear composites cycle through frames in the supplied selected-frame order.",
+);
+
 const fractionalOverlay = createLinearOverlay({
   width: 4,
   height: 1,
   frameCount: 2,
   slicePx: 1.25,
-  orientation: "vertical",
+  movement: "horizontal",
 });
 if (fractionalOverlay.width !== 10 || fractionalOverlay.alignmentOffset !== 3 || fractionalOverlay.travelPx !== 2.5) {
   throw new Error("Fractional slice widths keep the composite centered within an integer-pixel overlay.");
@@ -181,7 +295,7 @@ const horizontalComposite = createComposite({
   width: 2,
   height: 2,
   mode: "linear",
-  orientation: "horizontal",
+  movement: "vertical",
   slicePx: 1,
 });
 assertPixelsEqual(
