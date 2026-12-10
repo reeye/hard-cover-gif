@@ -12,3 +12,6 @@
 #23 | 2026-12-10 20:22 +01:00 | Reject settings when one full selected-frame cycle exceeds the centered margin of the fixed 1.5× overlay, keeping the composite covered throughout the allowed drag range.
 #25 | 2026-12-10 20:13 +01:00 | Use light neutral #f5f6f7 surfaces, dark #202a34 text, and muted blue-gray #4b657d accent; preserve serif identity and remove ornamental elements.
 #25 | 2026-12-10 20:13 +01:00 | Retain privacy and print instructions, status feedback, keyboard focus visibility, readable contrast, and reduced-motion behavior while simplifying static and dynamic copy.
+#22 | 2026-12-10 20:25 +01:00 | Retain 8–128 radial cycles (48 default) as density, with radial band count equal to selected-frame count × cycles.
+#22 | 2026-12-10 20:25 +01:00 | Offset frame-order phase between concentric rings so rotation reveals successive frames; use the same phase for composite and overlay.
+#22 | 2026-12-10 20:25 +01:00 | Size radial overlays as the minimum centered disk that covers composite corners through a full turn, independent of linear 1.5× sizing.
