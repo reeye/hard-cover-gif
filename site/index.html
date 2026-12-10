@@ -127,13 +127,13 @@
             <div class="field" id="slice-settings">
               <label for="slice-width"><span>Slice width</span></label>
               <div class="input-pair">
-                <input id="slice-width" type="number" min="0.1" max="20" step="0.1" value="0.5" inputmode="decimal">
+                <input id="slice-width" type="number" min="0.01" max="20" step="0.01" value="0.5" inputmode="decimal">
                 <select id="slice-unit" aria-label="Slice width unit">
                   <option value="mm">mm</option>
                   <option value="px">px</option>
                 </select>
               </div>
-              <small class="field-note">Each opening is one slice; each barrier uses the remaining frame slices. Chessboard cells are square.</small>
+              <small class="field-note">Each opening is one slice; each barrier uses the remaining frame slices. Chessboard cells are square. Widths snap to whole pixels; the result reports actual pixel and millimeter sizes.</small>
             </div>
 
             <div class="field" id="radial-settings" hidden>
