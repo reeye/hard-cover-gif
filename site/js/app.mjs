@@ -3,6 +3,7 @@ import {
   createLinearOverlay,
   createRadialOverlay,
   getCoverLayout,
+  getLinearMovementRange,
   getLinearOverlayGeometry,
   getLinearSliceSize,
 } from "./core.mjs";
@@ -504,6 +505,7 @@ async function generateAnimation() {
     let sliceMm = 0;
     let sliceWidth = 0;
     let radialCycles = 48;
+    let linearMovement = null;
     if (mode === "linear") {
       sliceWidth = Number(elements.sliceWidth.value);
       if (!Number.isFinite(sliceWidth) || sliceWidth <= 0 || sliceWidth > 20) {
@@ -531,6 +533,11 @@ async function generateAnimation() {
       if (overlayGeometry.width * overlayGeometry.height > MAX_OVERLAY_PIXELS) {
         throw new RangeError("This canvas creates an overlay that is too large. Reduce the canvas dimensions and try again.");
       }
+      linearMovement = getLinearMovementRange({
+        alignmentOffset: overlayGeometry.alignmentOffset,
+        frameCount: frames.length,
+        slicePx,
+      });
     }
 
     const crop = getCropSettings();
@@ -590,9 +597,9 @@ async function generateAnimation() {
       overlayCanvas,
       overlayWidth: overlayPixels.width,
       overlayHeight: overlayPixels.height,
-      translationStart: mode === "linear" ? -overlayPixels.alignmentOffset : 0,
-      translationEnd: mode === "linear" ? -overlayPixels.alignmentOffset + travelPx : 0,
-      translation: mode === "linear" ? -overlayPixels.alignmentOffset : 0,
+      translationStart: linearMovement?.translationStart ?? 0,
+      translationEnd: linearMovement?.translationEnd ?? 0,
+      translation: linearMovement?.translationStart ?? 0,
       rotation: 0,
     };
     state.generateError = "";

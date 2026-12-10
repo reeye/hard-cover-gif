@@ -93,6 +93,31 @@ export function getLinearOverlayGeometry({ width, height, orientation = "vertica
   };
 }
 
+export function getLinearMovementRange({ alignmentOffset, frameCount, slicePx }) {
+  if (!Number.isInteger(alignmentOffset) || alignmentOffset < 0) {
+    throw new RangeError("Overlay margin must be a non-negative whole number of pixels.");
+  }
+  if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 4) {
+    throw new RangeError("Choose between two and four source frames.");
+  }
+  if (!Number.isInteger(slicePx) || slicePx < 1) {
+    throw new RangeError("Slice width must be a positive whole number of pixels.");
+  }
+
+  const travelPx = frameCount * slicePx;
+  if (travelPx > alignmentOffset) {
+    throw new RangeError(
+      `A full ${travelPx}-pixel frame cycle exceeds the ${alignmentOffset}-pixel centered overlay margin. Reduce the slice width, choose fewer frames, or increase the canvas size.`,
+    );
+  }
+
+  return {
+    travelPx,
+    translationStart: -alignmentOffset,
+    translationEnd: -alignmentOffset + travelPx,
+  };
+}
+
 export function createLinearOverlay({ width, height, frameCount, slicePx, orientation = "vertical" }) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new RangeError("Canvas dimensions must be positive whole pixels.");
@@ -108,8 +133,8 @@ export function createLinearOverlay({ width, height, frameCount, slicePx, orient
   }
 
   const geometry = getLinearOverlayGeometry({ width, height, orientation });
-  const travelPx = frameCount * slicePx;
   const { width: overlayWidth, height: overlayHeight, alignmentOffset } = geometry;
+  const { travelPx } = getLinearMovementRange({ alignmentOffset, frameCount, slicePx });
   const data = new Uint8ClampedArray(overlayWidth * overlayHeight * 4);
 
   for (let y = 0; y < overlayHeight; y += 1) {

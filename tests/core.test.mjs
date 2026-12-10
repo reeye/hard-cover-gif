@@ -3,6 +3,7 @@ import {
   createLinearOverlay,
   createRadialOverlay,
   getCoverLayout,
+  getLinearMovementRange,
   getLinearOverlayGeometry,
   getLinearSliceSize,
   getRadialGeometry,
@@ -18,11 +19,14 @@ function assertPixelsEqual(actual, expected, message) {
   }
 }
 
-function assertThrows(action, ErrorType, message) {
+function assertThrows(action, ErrorType, message, expectedMessage = "") {
   try {
     action();
   } catch (error) {
     if (error instanceof ErrorType) {
+      if (expectedMessage && !error.message.includes(expectedMessage)) {
+        throw new Error(`${message}\nExpected error to include: ${expectedMessage}\nReceived: ${error.message}`);
+      }
       return;
     }
     throw new Error(`${message}\nExpected ${ErrorType.name}, received ${error.constructor.name}.`);
@@ -54,7 +58,7 @@ assertPixelsEqual(
 console.log("Passed: linear composite slice order.");
 
 const overlay = createLinearOverlay({
-  width: 8,
+  width: 24,
   height: 1,
   frameCount: 3,
   slicePx: 2,
@@ -63,27 +67,27 @@ const overlay = createLinearOverlay({
 
 assertPixelsEqual(
   overlay.data.filter((_, index) => index % 4 === 3),
-  [255, 255, 0, 0, 255, 255, 255, 255, 0, 0, 255, 255],
+  Array.from({ length: 36 }, (_, index) => [0, 0, 255, 255, 255, 255][index % 6]),
   "Linear overlay masks use whole-pixel openings and barriers for integer slice widths.",
 );
-if (overlay.width !== 12 || overlay.height !== 1 || overlay.travelPx !== 6 || overlay.alignmentOffset !== 2) {
+if (overlay.width !== 36 || overlay.height !== 1 || overlay.travelPx !== 6 || overlay.alignmentOffset !== 6) {
   throw new Error("Vertical linear overlay uses the centered 1.5x geometry and an integral frame-cycle travel.");
 }
 
 const horizontalOverlay = createLinearOverlay({
   width: 2,
-  height: 8,
+  height: 16,
   frameCount: 2,
   slicePx: 2,
   orientation: "horizontal",
 });
 assertPixelsEqual(
   Array.from({ length: horizontalOverlay.height }, (_, y) => horizontalOverlay.data[(y * horizontalOverlay.width) * 4 + 3]),
-  [255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0],
+  Array.from({ length: 24 }, (_, index) => [0, 0, 255, 255][index % 4]),
   "Horizontal linear overlay masks use whole-pixel slices along the travel axis.",
 );
-if (horizontalOverlay.width !== 2 || horizontalOverlay.height !== 12
-  || horizontalOverlay.travelPx !== 4 || horizontalOverlay.alignmentOffset !== 2) {
+if (horizontalOverlay.width !== 2 || horizontalOverlay.height !== 24
+  || horizontalOverlay.travelPx !== 4 || horizontalOverlay.alignmentOffset !== 4) {
   throw new Error("Horizontal linear overlay keeps its perpendicular axis aligned and its sizing integral.");
 }
 
@@ -176,6 +180,48 @@ for (const { input, expected } of linearGeometryCases) {
 }
 
 console.log("Passed: centered 1.5x linear geometry for both directions and odd/even dimensions.");
+
+const reportedSlice = getLinearSliceSize({
+  sliceWidth: 20,
+  sliceUnit: "mm",
+  canvasWidth: 800,
+  printWidthMm: 25,
+});
+const reportedGeometry = getLinearOverlayGeometry({ width: 800, height: 600, orientation: "vertical" });
+if (reportedSlice.slicePx !== 640 || reportedGeometry.alignmentOffset !== 200) {
+  throw new Error("The large-slice regression scenario keeps the expected 640-pixel slice and 200-pixel margin.");
+}
+assertThrows(() => getLinearMovementRange({
+  alignmentOffset: reportedGeometry.alignmentOffset,
+  frameCount: 2,
+  slicePx: reportedSlice.slicePx,
+}), RangeError, "A full cycle larger than the fixed overlay margin is rejected.", "Reduce the slice width");
+assertThrows(() => createLinearOverlay({
+  width: 800,
+  height: 600,
+  frameCount: 2,
+  slicePx: reportedSlice.slicePx,
+}), RangeError, "An oversized full-cycle overlay cannot be generated.", "Reduce the slice width");
+
+const coverWidth = 800;
+const coverGeometry = getLinearOverlayGeometry({ width: coverWidth, height: 600, orientation: "vertical" });
+const boundaryMovement = getLinearMovementRange({
+  alignmentOffset: coverGeometry.alignmentOffset,
+  frameCount: 2,
+  slicePx: 100,
+});
+if (boundaryMovement.travelPx !== coverGeometry.alignmentOffset
+  || boundaryMovement.translationStart !== -200 || boundaryMovement.translationEnd !== 0) {
+  throw new Error("A full frame cycle equal to the centered margin remains a valid drag range.");
+}
+for (let translation = boundaryMovement.translationStart; translation <= boundaryMovement.translationEnd; translation += 0.25) {
+  const overlayRight = translation + coverGeometry.width;
+  if (translation > 0 || overlayRight < coverWidth) {
+    throw new Error("The composite remains covered by the overlay throughout the valid drag range.");
+  }
+}
+
+console.log("Passed: full-cycle travel validation and coverage at the centered-margin boundary.");
 
 const crop = getCoverLayout({
   sourceWidth: 400,
