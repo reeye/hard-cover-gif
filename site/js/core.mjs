@@ -11,8 +11,8 @@ export function createComposite({ frames, width, height, mode = "linear", orient
   if (mode === "linear" && orientation !== "vertical" && orientation !== "horizontal") {
     throw new RangeError("Choose vertical or horizontal barriers.");
   }
-  if (mode === "linear" && (!Number.isFinite(slicePx) || slicePx <= 0)) {
-    throw new RangeError("Slice width must be a positive number of pixels.");
+  if (mode === "linear" && (!Number.isInteger(slicePx) || slicePx < 1)) {
+    throw new RangeError("Slice width must be a positive whole number of pixels.");
   }
   if (mode === "radial" && width !== height) {
     throw new RangeError("Circular patterns require a square output canvas.");
@@ -46,6 +46,53 @@ export function createComposite({ frames, width, height, mode = "linear", orient
   return { width, height, data };
 }
 
+export function getLinearSliceSize({ sliceWidth, sliceUnit, canvasWidth, printWidthMm }) {
+  if (!Number.isFinite(sliceWidth) || sliceWidth <= 0) {
+    throw new RangeError("Slice width must be a positive number.");
+  }
+  if (sliceUnit !== "mm" && sliceUnit !== "px") {
+    throw new RangeError("Choose millimeters or pixels for the slice width.");
+  }
+  if (!Number.isInteger(canvasWidth) || canvasWidth < 1) {
+    throw new RangeError("Canvas width must be a positive whole number of pixels.");
+  }
+  if (!Number.isFinite(printWidthMm) || printWidthMm <= 0) {
+    throw new RangeError("Print width must be a positive number of millimeters.");
+  }
+
+  const requestedPixels = sliceUnit === "mm"
+    ? sliceWidth * canvasWidth / printWidthMm
+    : sliceWidth;
+  const slicePx = Math.round(requestedPixels);
+  if (!Number.isFinite(requestedPixels) || slicePx < 1) {
+    throw new RangeError("Slice width rounds to less than one output pixel. Increase it or choose a larger canvas.");
+  }
+
+  return {
+    slicePx,
+    sliceMm: slicePx * printWidthMm / canvasWidth,
+  };
+}
+
+export function getLinearOverlayGeometry({ width, height, orientation = "vertical" }) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+    throw new RangeError("Canvas dimensions must be positive whole pixels.");
+  }
+  if (orientation !== "vertical" && orientation !== "horizontal") {
+    throw new RangeError("Choose vertical or horizontal barriers.");
+  }
+
+  const travelDimension = orientation === "vertical" ? width : height;
+  const overlayDimension = Math.round(travelDimension * 1.5);
+  // Keep the mask on the pixel grid; any odd extra pixel goes on the far end.
+  const alignmentOffset = Math.floor((overlayDimension - travelDimension) / 2);
+  return {
+    width: orientation === "vertical" ? overlayDimension : width,
+    height: orientation === "horizontal" ? overlayDimension : height,
+    alignmentOffset,
+  };
+}
+
 export function createLinearOverlay({ width, height, frameCount, slicePx, orientation = "vertical" }) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new RangeError("Canvas dimensions must be positive whole pixels.");
@@ -53,17 +100,16 @@ export function createLinearOverlay({ width, height, frameCount, slicePx, orient
   if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 4) {
     throw new RangeError("Choose between two and four source frames.");
   }
-  if (!Number.isFinite(slicePx) || slicePx <= 0) {
-    throw new RangeError("Slice width must be a positive number of pixels.");
+  if (!Number.isInteger(slicePx) || slicePx < 1) {
+    throw new RangeError("Slice width must be a positive whole number of pixels.");
   }
   if (orientation !== "vertical" && orientation !== "horizontal") {
     throw new RangeError("Choose vertical or horizontal barriers.");
   }
 
+  const geometry = getLinearOverlayGeometry({ width, height, orientation });
   const travelPx = frameCount * slicePx;
-  const alignmentOffset = Math.ceil(travelPx);
-  const overlayWidth = orientation === "vertical" ? width + 2 * alignmentOffset : width;
-  const overlayHeight = orientation === "horizontal" ? height + 2 * alignmentOffset : height;
+  const { width: overlayWidth, height: overlayHeight, alignmentOffset } = geometry;
   const data = new Uint8ClampedArray(overlayWidth * overlayHeight * 4);
 
   for (let y = 0; y < overlayHeight; y += 1) {

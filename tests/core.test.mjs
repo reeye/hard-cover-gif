@@ -3,6 +3,8 @@ import {
   createLinearOverlay,
   createRadialOverlay,
   getCoverLayout,
+  getLinearOverlayGeometry,
+  getLinearSliceSize,
   getRadialGeometry,
   radialFrameIndex,
 } from "../site/js/core.mjs";
@@ -14,6 +16,18 @@ function assertPixelsEqual(actual, expected, message) {
   if (actualPixels.length !== expected.length || actualPixels.some((value, index) => value !== expected[index])) {
     throw new Error(`${message}\nExpected: ${expected}\nReceived: ${actualPixels}`);
   }
+}
+
+function assertThrows(action, ErrorType, message) {
+  try {
+    action();
+  } catch (error) {
+    if (error instanceof ErrorType) {
+      return;
+    }
+    throw new Error(`${message}\nExpected ${ErrorType.name}, received ${error.constructor.name}.`);
+  }
+  throw new Error(`${message}\nExpected ${ErrorType.name} to be thrown.`);
 }
 
 const frame = (...colors) => ({
@@ -40,34 +54,128 @@ assertPixelsEqual(
 console.log("Passed: linear composite slice order.");
 
 const overlay = createLinearOverlay({
-  width: 3,
+  width: 8,
   height: 1,
   frameCount: 3,
-  slicePx: 1,
+  slicePx: 2,
   orientation: "vertical",
 });
 
 assertPixelsEqual(
   overlay.data.filter((_, index) => index % 4 === 3),
-  [0, 255, 255, 0, 255, 255, 0, 255, 255],
-  "Linear overlay has one transparent slice for every three-slice frame cycle.",
+  [255, 255, 0, 0, 255, 255, 255, 255, 0, 0, 255, 255],
+  "Linear overlay masks use whole-pixel openings and barriers for integer slice widths.",
 );
-if (overlay.width !== 9 || overlay.height !== 1 || overlay.travelPx !== 3 || overlay.alignmentOffset !== 3) {
-  throw new Error("Linear overlay includes one full frame cycle on either side of the composite.");
+if (overlay.width !== 12 || overlay.height !== 1 || overlay.travelPx !== 6 || overlay.alignmentOffset !== 2) {
+  throw new Error("Vertical linear overlay uses the centered 1.5x geometry and an integral frame-cycle travel.");
 }
 
-console.log("Passed: linear overlay openings and movement allowance.");
+const horizontalOverlay = createLinearOverlay({
+  width: 2,
+  height: 8,
+  frameCount: 2,
+  slicePx: 2,
+  orientation: "horizontal",
+});
+assertPixelsEqual(
+  Array.from({ length: horizontalOverlay.height }, (_, y) => horizontalOverlay.data[(y * horizontalOverlay.width) * 4 + 3]),
+  [255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0],
+  "Horizontal linear overlay masks use whole-pixel slices along the travel axis.",
+);
+if (horizontalOverlay.width !== 2 || horizontalOverlay.height !== 12
+  || horizontalOverlay.travelPx !== 4 || horizontalOverlay.alignmentOffset !== 2) {
+  throw new Error("Horizontal linear overlay keeps its perpendicular axis aligned and its sizing integral.");
+}
 
-const fractionalOverlay = createLinearOverlay({
+console.log("Passed: integer linear slice masks and both overlay directions.");
+
+const snappedSlices = [
+  { sliceWidth: 0.1, slicePx: 1, sliceMm: 0.125 },
+  { sliceWidth: 0.56, slicePx: 4, sliceMm: 0.5 },
+  { sliceWidth: 0.57, slicePx: 5, sliceMm: 0.625 },
+];
+for (const expected of snappedSlices) {
+  const actual = getLinearSliceSize({
+    sliceWidth: expected.sliceWidth,
+    sliceUnit: "mm",
+    canvasWidth: 800,
+    printWidthMm: 100,
+  });
+  if (actual.slicePx !== expected.slicePx || Math.abs(actual.sliceMm - expected.sliceMm) > Number.EPSILON) {
+    throw new Error(`Millimeter slice ${expected.sliceWidth} snaps to ${expected.slicePx} px (${expected.sliceMm} mm).`);
+  }
+}
+
+const snappedPixelSlice = getLinearSliceSize({
+  sliceWidth: 2.6,
+  sliceUnit: "px",
+  canvasWidth: 800,
+  printWidthMm: 100,
+});
+if (snappedPixelSlice.slicePx !== 3 || snappedPixelSlice.sliceMm !== 0.375) {
+  throw new Error("Pixel slice input also resolves to a whole-pixel mask and its actual physical width.");
+}
+assertThrows(() => getLinearSliceSize({
+  sliceWidth: 0.05,
+  sliceUnit: "mm",
+  canvasWidth: 800,
+  printWidthMm: 100,
+}), RangeError, "A slice that rounds to zero pixels cannot produce an empty mask.");
+
+assertThrows(() => createComposite({
+  frames: [first, second],
   width: 4,
   height: 1,
-  frameCount: 2,
-  slicePx: 1.25,
-  orientation: "vertical",
-});
-if (fractionalOverlay.width !== 10 || fractionalOverlay.alignmentOffset !== 3 || fractionalOverlay.travelPx !== 2.5) {
-  throw new Error("Fractional slice widths keep the composite centered within an integer-pixel overlay.");
+  mode: "linear",
+  slicePx: 1.5,
+}), RangeError, "Linear composites reject fractional-pixel slice widths.");
+assertThrows(() => createLinearOverlay({
+  width: 8,
+  height: 1,
+  frameCount: 3,
+  slicePx: 1.5,
+}), RangeError, "Linear overlays reject fractional-pixel slice widths.");
+
+console.log("Passed: linear slice conversion and whole-pixel validation.");
+
+const linearGeometryCases = [
+  {
+    input: { width: 800, height: 601, orientation: "vertical" },
+    expected: { width: 1200, height: 601, alignmentOffset: 200 },
+  },
+  {
+    input: { width: 801, height: 600, orientation: "vertical" },
+    expected: { width: 1202, height: 600, alignmentOffset: 200 },
+  },
+  {
+    input: { width: 601, height: 802, orientation: "horizontal" },
+    expected: { width: 601, height: 1203, alignmentOffset: 200 },
+  },
+  {
+    input: { width: 600, height: 801, orientation: "horizontal" },
+    expected: { width: 600, height: 1202, alignmentOffset: 200 },
+  },
+];
+for (const { input, expected } of linearGeometryCases) {
+  const geometry = getLinearOverlayGeometry(input);
+  if (geometry.width !== expected.width || geometry.height !== expected.height
+    || geometry.alignmentOffset !== expected.alignmentOffset
+    || !Number.isInteger(geometry.width) || !Number.isInteger(geometry.height)
+    || !Number.isInteger(geometry.alignmentOffset)) {
+    throw new Error(`${input.orientation} overlay keeps its perpendicular axis aligned and uses centered integral sizing.`);
+  }
+
+  const compositeTravelDimension = input.orientation === "vertical" ? input.width : input.height;
+  const overlayTravelDimension = input.orientation === "vertical" ? geometry.width : geometry.height;
+  const trailingExtension = overlayTravelDimension - compositeTravelDimension - geometry.alignmentOffset;
+  if (Math.abs(overlayTravelDimension - compositeTravelDimension * 1.5) > 0.5
+    || !Number.isInteger(trailingExtension)
+    || Math.abs(geometry.alignmentOffset - trailingExtension) > 1) {
+    throw new Error("Linear overlay is the nearest centered whole-pixel size to 1.5x with balanced integral end extensions.");
+  }
 }
+
+console.log("Passed: centered 1.5x linear geometry for both directions and odd/even dimensions.");
 
 const crop = getCoverLayout({
   sourceWidth: 400,
