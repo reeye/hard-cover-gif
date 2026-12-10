@@ -87,7 +87,7 @@
                 <span class="range-title">Vertical position <output id="focus-y-value" for="crop-focus-y">50%</output></span>
                 <input id="crop-focus-y" type="range" min="0" max="100" step="1" value="50">
               </label>
-              <p id="square-note" class="field-note" hidden>Circular mode uses a centered square crop.</p>
+              <p id="square-note" class="field-note" hidden>Radial movement uses a centered square crop.</p>
             </div>
           </div>
         </section>
@@ -102,18 +102,18 @@
           </div>
 
           <div class="settings-grid">
-            <label class="field" for="pattern-mode">
-              <span>Pattern</span>
-              <select id="pattern-mode">
-                <option value="linear">Straight line</option>
-                <option value="radial">Circular / radial</option>
+            <label class="field" for="movement">
+              <span>Movement</span>
+              <select id="movement">
+                <option value="horizontal" selected>Horizontal</option>
+                <option value="vertical">Vertical</option>
+                <option value="radial">Radial</option>
               </select>
             </label>
-            <label class="field" id="orientation-field" for="orientation">
-              <span>Barrier lines</span>
-              <select id="orientation">
-                <option value="vertical">Vertical</option>
-                <option value="horizontal">Horizontal</option>
+            <label class="field" for="barrier-pattern">
+              <span>Barrier pattern</span>
+              <select id="barrier-pattern">
+                <option value="straight">Straight line</option>
               </select>
             </label>
 
@@ -137,10 +137,10 @@
             <div class="field" id="radial-settings" hidden>
               <label for="radial-cycles"><span>Radial cycles</span></label>
               <span class="input-with-suffix"><input id="radial-cycles" type="number" min="8" max="128" step="1" value="48" inputmode="numeric"><span>around</span></span>
-              <small class="field-note">Each cycle repeats all selected frames in equal-angle sectors.</small>
+              <small class="field-note">Each cycle repeats the selected frames in their chosen order around the center.</small>
             </div>
           </div>
-          <p id="pattern-help" class="pattern-help">The overlay moves across the image, perpendicular to the barrier lines.</p>
+          <p id="pattern-help" class="pattern-help">The straight-line overlay moves horizontally across the image.</p>
           <div class="generate-row">
             <p id="generate-message" class="status-message" role="status" aria-live="polite">Choose at least two frames to get started.</p>
             <button id="generate-button" class="primary-button" type="button" disabled>Make my animation <span aria-hidden="true">↗</span></button>
@@ -176,7 +176,7 @@
               <ol>
                 <li>Print the composite at <strong id="print-width-instructions">100 mm</strong> wide. Choose actual size / 100% — do not use “fit to page”.</li>
                 <li>Print the overlay PNG on transparent film at the same scale. The download includes print-size metadata for both images.</li>
-                <li>Align the overlay’s center over the composite. Slide it for a straight pattern, or rotate it around the center for a circular pattern.</li>
+                <li>Align the overlay’s center over the composite. Slide it horizontally or vertically, or rotate it around the center for radial movement.</li>
               </ol>
             </div>
           </div>

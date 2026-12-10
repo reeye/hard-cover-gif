@@ -1,4 +1,13 @@
-export function createComposite({ frames, width, height, mode = "linear", orientation = "vertical", slicePx = 1, radialCycles = 48 }) {
+export function createComposite({
+  frames,
+  width,
+  height,
+  mode = "linear",
+  orientation = "vertical",
+  slicePx = 1,
+  radialCycles = 48,
+  radialGeometry = "spiral",
+}) {
   if (!Array.isArray(frames) || frames.length < 2 || frames.length > 4) {
     throw new RangeError("Choose between two and four source frames.");
   }
@@ -15,10 +24,13 @@ export function createComposite({ frames, width, height, mode = "linear", orient
     throw new RangeError("Slice width must be a positive number of pixels.");
   }
   if (mode === "radial" && width !== height) {
-    throw new RangeError("Circular patterns require a square output canvas.");
+    throw new RangeError("Radial movement requires a square output canvas.");
   }
   if (mode === "radial" && (!Number.isInteger(radialCycles) || radialCycles < 1)) {
     throw new RangeError("Radial cycle count must be a positive whole number.");
+  }
+  if (mode === "radial" && !isRadialGeometry(radialGeometry)) {
+    throw new RangeError("Choose Spiral or Multiple rings for radial movement.");
   }
 
   const expectedLength = width * height * 4;
@@ -30,10 +42,22 @@ export function createComposite({ frames, width, height, mode = "linear", orient
   const frameCount = frames.length;
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const coordinate = orientation === "vertical" ? x : y;
-      const frameIndex = mode === "radial"
-        ? radialFrameIndex(Math.atan2(y + 0.5 - height / 2, x + 0.5 - width / 2), frameCount, radialCycles)
-        : linearFrameIndex(coordinate, slicePx, frameCount);
+      let frameIndex;
+      if (mode === "radial") {
+        const deltaX = x + 0.5 - width / 2;
+        const deltaY = y + 0.5 - height / 2;
+        const radialPosition = Math.hypot(deltaX, deltaY) / (width / Math.SQRT2);
+        frameIndex = radialFrameIndex(
+          Math.atan2(deltaY, deltaX),
+          radialPosition,
+          frameCount,
+          radialCycles,
+          radialGeometry,
+        );
+      } else {
+        const coordinate = orientation === "vertical" ? x : y;
+        frameIndex = linearFrameIndex(coordinate, slicePx, frameCount);
+      }
       const pixelOffset = (y * width + x) * 4;
       const source = frames[frameIndex].data;
       data[pixelOffset] = source[pixelOffset];
@@ -116,29 +140,40 @@ export function getCoverLayout({ sourceWidth, sourceHeight, targetWidth, targetH
   };
 }
 
-export function radialFrameIndex(angleRadians, frameCount, radialCycles = 48) {
+export function radialFrameIndex(angleRadians, radialPosition, frameCount, radialCycles = 48, geometry = "spiral") {
   if (!Number.isFinite(angleRadians)) {
     throw new RangeError("Radial angle must be a finite number.");
+  }
+  if (!Number.isFinite(radialPosition) || radialPosition < 0 || radialPosition > 1) {
+    throw new RangeError("Radial position must be between the center and the overlay edge.");
   }
   if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 4) {
     throw new RangeError("Choose between two and four source frames.");
   }
   if (!Number.isInteger(radialCycles) || radialCycles < 1) {
     throw new RangeError("Radial cycle count must be a positive whole number.");
+  }
+  if (!isRadialGeometry(geometry)) {
+    throw new RangeError("Choose Spiral or Multiple rings for radial movement.");
   }
 
   const fullTurn = Math.PI * 2;
   const remainder = angleRadians % fullTurn;
   const angle = remainder < 0 ? remainder + fullTurn : remainder;
-  const totalSectors = frameCount * radialCycles;
-  const scaledSector = (angle / fullTurn) * totalSectors;
-  const sectorIndex = Math.floor(scaledSector + Number.EPSILON * Math.max(1, scaledSector)) % totalSectors;
-  return sectorIndex % frameCount;
+  const bandCount = frameCount * radialCycles;
+  const angularPosition = (angle / fullTurn) * bandCount;
+  const radialOffset = radialPosition * bandCount;
+  const epsilon = Number.EPSILON * Math.max(1, angularPosition, radialOffset);
+  // Continuous radial phase traces a spiral; quantized radial phase makes separate concentric bands.
+  const patternIndex = geometry === "spiral"
+    ? Math.floor(angularPosition + radialOffset + epsilon)
+    : Math.floor(angularPosition + epsilon) + Math.floor(radialOffset + epsilon);
+  return ((patternIndex % frameCount) + frameCount) % frameCount;
 }
 
-export function getRadialGeometry({ side, frameCount, radialCycles = 48 }) {
+export function getRadialGeometry({ side, frameCount, radialCycles = 48, geometry = "spiral" }) {
   if (!Number.isInteger(side) || side < 1) {
-    throw new RangeError("Circular output must have a positive whole-pixel side length.");
+    throw new RangeError("Radial output must have a positive whole-pixel side length.");
   }
   if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 4) {
     throw new RangeError("Choose between two and four source frames.");
@@ -146,20 +181,24 @@ export function getRadialGeometry({ side, frameCount, radialCycles = 48 }) {
   if (!Number.isInteger(radialCycles) || radialCycles < 1) {
     throw new RangeError("Radial cycle count must be a positive whole number.");
   }
+  if (!isRadialGeometry(geometry)) {
+    throw new RangeError("Choose Spiral or Multiple rings for radial movement.");
+  }
 
   const overlaySide = Math.ceil(side * Math.SQRT2);
+  const bandCount = frameCount * radialCycles;
   return {
+    geometry,
     overlaySide,
     alignmentOffset: (overlaySide - side) / 2,
     radius: side / Math.SQRT2,
-    totalSectors: frameCount * radialCycles,
-    sectorAngleRadians: (Math.PI * 2) / (frameCount * radialCycles),
+    bandCount,
   };
 }
 
-export function createRadialOverlay({ side, frameCount, radialCycles = 48 }) {
-  const geometry = getRadialGeometry({ side, frameCount, radialCycles });
-  const { overlaySide, radius } = geometry;
+export function createRadialOverlay({ side, frameCount, radialCycles = 48, radialGeometry = "spiral" }) {
+  const layout = getRadialGeometry({ side, frameCount, radialCycles, geometry: radialGeometry });
+  const { overlaySide, radius } = layout;
   const data = new Uint8ClampedArray(overlaySide * overlaySide * 4);
   const center = overlaySide / 2;
   const radiusSquared = radius * radius;
@@ -172,12 +211,23 @@ export function createRadialOverlay({ side, frameCount, radialCycles = 48 }) {
         continue;
       }
 
-      const frameIndex = radialFrameIndex(Math.atan2(deltaY, deltaX), frameCount, radialCycles);
+      const radialPosition = Math.hypot(deltaX, deltaY) / radius;
+      const frameIndex = radialFrameIndex(
+        Math.atan2(deltaY, deltaX),
+        radialPosition,
+        frameCount,
+        radialCycles,
+        radialGeometry,
+      );
       if (frameIndex !== 0) {
         data[(y * overlaySide + x) * 4 + 3] = 255;
       }
     }
   }
 
-  return { ...geometry, width: overlaySide, height: overlaySide, data };
+  return { ...layout, width: overlaySide, height: overlaySide, data };
+}
+
+function isRadialGeometry(geometry) {
+  return geometry === "spiral" || geometry === "multiple-rings";
 }
