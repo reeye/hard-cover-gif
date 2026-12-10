@@ -56,11 +56,11 @@
               <h2 id="crop-title">Crop & position</h2>
             </div>
           </div>
-          <p class="section-copy">Set one shared crop for every selected frame. Use the same zoom and focal point to keep the animation steady.</p>
+          <p class="section-copy">On the initial selection, the first frame sets the canvas shape. Other aspect ratios fit with transparent margins; shared zoom and position apply to every selected frame.</p>
 
           <div class="crop-layout">
             <div class="crop-preview-shell">
-              <canvas id="crop-preview" class="crop-preview" width="800" height="600" role="img" aria-label="Preview of the shared crop"></canvas>
+              <canvas id="crop-preview" class="crop-preview" width="800" height="600" role="img" aria-label="Preview of shared frame positioning"></canvas>
               <p id="crop-placeholder" class="canvas-placeholder">Your shared crop preview will appear here.</p>
             </div>
             <div class="crop-controls">
@@ -87,7 +87,7 @@
                 <span class="range-title">Vertical position <output id="focus-y-value" for="crop-focus-y">50%</output></span>
                 <input id="crop-focus-y" type="range" min="0" max="100" step="1" value="50">
               </label>
-              <p id="square-note" class="field-note" hidden>Circular mode uses a centered square crop.</p>
+              <p id="square-note" class="field-note" hidden>Radial movement uses a square canvas.</p>
             </div>
           </div>
         </section>
