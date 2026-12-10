@@ -110,7 +110,7 @@
               </select>
             </label>
             <label class="field" id="barrier-pattern-field" for="barrier-pattern">
-              <span>Barrier pattern</span>
+              <span id="barrier-pattern-label">Barrier pattern</span>
               <select id="barrier-pattern">
                 <option value="straight" selected>Straight line</option>
                 <option value="sinus">Sinus curve</option>
@@ -139,7 +139,7 @@
             <div class="field" id="radial-settings" hidden>
               <label for="radial-cycles"><span>Radial cycles</span></label>
               <span class="input-with-suffix"><input id="radial-cycles" type="number" min="8" max="128" step="1" value="48" inputmode="numeric"><span>around</span></span>
-              <small class="field-note">Each cycle repeats all selected frames in equal-angle sectors.</small>
+              <small class="field-note">Each cycle repeats the selected frames in their chosen order around the center.</small>
             </div>
           </div>
           <p id="pattern-help" class="pattern-help">The overlay travels horizontally; barriers run perpendicular to movement.</p>
