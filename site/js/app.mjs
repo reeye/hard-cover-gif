@@ -6,6 +6,7 @@ import {
   getContainLayout,
   getCoverLayout,
   getLinearGeometry,
+  getLinearSliceSize,
 } from "./core.mjs";
 import { decodeGif } from "./gif.mjs";
 import {
@@ -243,7 +244,7 @@ function createThumbnail(frame) {
   canvas.width = THUMBNAIL_WIDTH;
   canvas.height = THUMBNAIL_HEIGHT;
   const context = canvas.getContext("2d", { alpha: false });
-  context.fillStyle = "#e8e5db";
+  context.fillStyle = "#e5e9ed";
   context.fillRect(0, 0, canvas.width, canvas.height);
   const layout = getCoverLayout({
     sourceWidth: frame.width,
@@ -357,6 +358,7 @@ function getGenerationSettings(frameCount) {
   const mode = movement === "radial" ? "radial" : "linear";
   const barrierPattern = elements.barrierPattern.value;
   let slicePx = 0;
+  let sliceMm = 0;
   let sliceWidth = 0;
   let radialCycles = 48;
   if (mode === "linear") {
@@ -367,12 +369,12 @@ function getGenerationSettings(frameCount) {
     if (!Number.isFinite(sliceWidth) || sliceWidth <= 0 || sliceWidth > 20) {
       throw new RangeError("Set the slice width to a value greater than zero and no more than 20.");
     }
-    slicePx = elements.sliceUnit.value === "mm"
-      ? sliceWidth * dimensions.width / printWidthMm
-      : sliceWidth;
-    if (slicePx < 1) {
-      throw new RangeError("This slice is smaller than one output pixel. Increase its width or choose a larger canvas.");
-    }
+    ({ slicePx, sliceMm } = getLinearSliceSize({
+      sliceWidth,
+      sliceUnit: elements.sliceUnit.value,
+      canvasWidth: dimensions.width,
+      printWidthMm,
+    }));
   } else if (mode === "radial") {
     radialCycles = Number(elements.radialCycles.value);
     if (!Number.isInteger(radialCycles) || radialCycles < 8 || radialCycles > 128) {
@@ -389,6 +391,7 @@ function getGenerationSettings(frameCount) {
     movement,
     barrierPattern,
     slicePx,
+    sliceMm,
     sliceWidth,
     sliceUnit: elements.sliceUnit.value,
     radialCycles,
@@ -506,9 +509,9 @@ function updateGenerateButton() {
   const ready = state.selectedIds.length >= 2 && state.selectedIds.length <= 4 && !state.generating;
   elements.generateButton.disabled = !ready;
   if (state.generating) {
-    setMessage(elements.generateMessage, "Making your composite and overlay…");
+    setMessage(elements.generateMessage, "Generating the composite and overlay…");
   } else if (state.selectedIds.length < 2) {
-    setMessage(elements.generateMessage, "Choose at least two frames to get started.");
+    setMessage(elements.generateMessage, "Select at least two frames to generate the output.");
   } else if (state.selectedIds.length > 4) {
     setMessage(elements.generateMessage, "Choose no more than four frames.", "error");
   } else if (state.generateError) {
@@ -682,6 +685,7 @@ async function generateAnimation() {
       movement,
       barrierPattern,
       slicePx,
+      sliceMm,
       sliceWidth,
       sliceUnit,
       radialCycles,
@@ -698,7 +702,7 @@ async function generateAnimation() {
       : null;
     if (linearGeometry) {
       if (linearGeometry.overlayWidth * linearGeometry.overlayHeight > MAX_OVERLAY_PIXELS) {
-        throw new RangeError("This slice setting creates an overlay that is too large. Reduce the slice width and try again.");
+        throw new RangeError("This canvas creates an overlay that is too large. Reduce the canvas dimensions and try again.");
       }
     }
 
@@ -734,6 +738,7 @@ async function generateAnimation() {
       printWidthMm,
       pixelsPerMeter,
       slicePx,
+      sliceMm,
       sliceWidth,
       sliceUnit,
       radialCycles,
@@ -743,9 +748,9 @@ async function generateAnimation() {
       overlayCanvas,
       overlayWidth: overlayPixels.width,
       overlayHeight: overlayPixels.height,
-      translationStart: mode === "linear" ? -overlayPixels.alignmentOffset : 0,
-      translationEnd: mode === "linear" ? -overlayPixels.alignmentOffset + travelPx : 0,
-      translation: mode === "linear" ? -overlayPixels.alignmentOffset : 0,
+      translationStart: linearGeometry?.translationStart ?? 0,
+      translationEnd: linearGeometry?.translationEnd ?? 0,
+      translation: linearGeometry?.translationStart ?? 0,
       rotation: 0,
     };
     state.generateError = "";
@@ -798,7 +803,7 @@ function renderOutputSummary(frameCount) {
   }[output.barrierPattern];
   const patternLabel = output.mode === "radial"
     ? `Circular radial · ${output.radialCycles} cycles / ${output.radialCycles * frameCount} sectors`
-    : `${movementLabel} · ${barrierPatternLabel} · ${formatNumber(output.sliceWidth)} ${output.sliceUnit} slices`;
+    : `${movementLabel} · ${barrierPatternLabel} · ${output.slicePx} px per slice (${formatNumber(output.sliceMm, 6)} mm actual; entered ${formatNumber(output.sliceWidth, 6)} ${output.sliceUnit})`;
   elements.outputSummary.textContent = `${patternLabel} · Composite ${output.width} × ${output.height} px (${formatNumber(compositeSize.widthMm)} × ${formatNumber(compositeSize.heightMm)} mm) · Overlay ${output.overlayWidth} × ${output.overlayHeight} px (${formatNumber(overlaySize.widthMm)} × ${formatNumber(overlaySize.heightMm)} mm)`;
 }
 
@@ -1007,14 +1012,17 @@ elements.sliceUnit.addEventListener("change", () => {
       const convertedValue = state.sliceUnit === "mm"
         ? currentValue * dimensions.width / printWidthMm
         : currentValue * printWidthMm / dimensions.width;
-      const minimum = nextUnit === "px" ? 1 : 0.1;
-      elements.sliceWidth.value = String(Number(Math.max(minimum, convertedValue).toFixed(2)));
+      const convertedWidth = nextUnit === "px"
+        ? Math.max(1, Math.round(convertedValue))
+        : Number(Math.max(0.01, convertedValue).toFixed(2));
+      elements.sliceWidth.value = String(convertedWidth);
     }
   } catch {
     // Keep the entered value when dimensions are temporarily invalid.
   }
   state.sliceUnit = nextUnit;
-  elements.sliceWidth.min = nextUnit === "px" ? "1" : "0.1";
+  elements.sliceWidth.min = nextUnit === "px" ? "1" : "0.01";
+  elements.sliceWidth.step = nextUnit === "px" ? "1" : "0.01";
   invalidateGenerated();
   renderCropPreview();
 });
