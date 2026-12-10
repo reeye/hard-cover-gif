@@ -9,7 +9,12 @@ import {
   getLinearSliceSize,
 } from "./core.mjs";
 import { decodeGif } from "./gif.mjs";
-import { addPngResolution, getPixelsPerMeter } from "./png.mjs";
+import {
+  addPngResolution,
+  fitsOnA4,
+  getPixelsPerMeter,
+  getPrintDimensions,
+} from "./png.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_STILL_PIXELS = 20_000_000;
@@ -57,6 +62,7 @@ const elements = {
   outputSummary: document.querySelector("#output-summary"),
   downloadComposite: document.querySelector("#download-composite"),
   downloadOverlay: document.querySelector("#download-overlay"),
+  printFitWarning: document.querySelector("#print-fit-warning"),
   printWidthInstructions: document.querySelector("#print-width-instructions"),
   downloadMessage: document.querySelector("#download-message"),
 };
@@ -460,6 +466,8 @@ function invalidateGenerated() {
   state.generated = null;
   state.generateError = "";
   elements.results.hidden = true;
+  elements.printFitWarning.hidden = true;
+  setMessage(elements.printFitWarning, "");
   setMessage(elements.downloadMessage, "");
   updateGenerateButton();
 }
@@ -643,6 +651,7 @@ async function generateAnimation() {
     elements.previewCanvas.height = dimensions.height;
     elements.printWidthInstructions.textContent = `${formatNumber(printWidthMm)} mm`;
     renderOutputSummary(frames.length);
+    renderPrintFitWarning();
     elements.results.hidden = false;
     renderPreview();
     if (prefersReducedMotion()) {
@@ -672,9 +681,8 @@ function prefersReducedMotion() {
 
 function renderOutputSummary(frameCount) {
   const output = state.generated;
-  const compositeHeightMm = output.printWidthMm * output.height / output.width;
-  const overlayWidthMm = output.overlayWidth * 1000 / output.pixelsPerMeter;
-  const overlayHeightMm = output.overlayHeight * 1000 / output.pixelsPerMeter;
+  const compositeSize = getPrintDimensions(output.width, output.height, output.pixelsPerMeter);
+  const overlaySize = getPrintDimensions(output.overlayWidth, output.overlayHeight, output.pixelsPerMeter);
   const movementLabel = output.movement === "horizontal" ? "Horizontal movement" : "Vertical movement";
   const barrierPatternLabel = {
     straight: "Straight line",
@@ -685,7 +693,40 @@ function renderOutputSummary(frameCount) {
   const patternLabel = output.mode === "radial"
     ? `Circular radial · ${output.radialCycles} cycles / ${output.radialCycles * frameCount} sectors`
     : `${movementLabel} · ${barrierPatternLabel} · ${output.slicePx} px per slice (${formatNumber(output.sliceMm, 6)} mm actual; entered ${formatNumber(output.sliceWidth, 6)} ${output.sliceUnit})`;
-  elements.outputSummary.textContent = `${patternLabel} · Composite ${output.width} × ${output.height} px (${formatNumber(output.printWidthMm)} × ${formatNumber(compositeHeightMm)} mm) · Overlay ${output.overlayWidth} × ${output.overlayHeight} px (${formatNumber(overlayWidthMm)} × ${formatNumber(overlayHeightMm)} mm)`;
+  elements.outputSummary.textContent = `${patternLabel} · Composite ${output.width} × ${output.height} px (${formatNumber(compositeSize.widthMm)} × ${formatNumber(compositeSize.heightMm)} mm) · Overlay ${output.overlayWidth} × ${output.overlayHeight} px (${formatNumber(overlaySize.widthMm)} × ${formatNumber(overlaySize.heightMm)} mm)`;
+}
+
+function renderPrintFitWarning() {
+  const output = state.generated;
+  const images = [
+    {
+      name: "composite PNG",
+      size: getPrintDimensions(output.width, output.height, output.pixelsPerMeter),
+    },
+    {
+      name: "overlay PNG",
+      size: getPrintDimensions(output.overlayWidth, output.overlayHeight, output.pixelsPerMeter),
+    },
+  ];
+  const tooLarge = images.filter(({ size }) => !fitsOnA4(size.widthMm, size.heightMm));
+  if (tooLarge.length === 0) {
+    elements.printFitWarning.hidden = true;
+    setMessage(elements.printFitWarning, "");
+    return;
+  }
+
+  const imageNames = tooLarge.map(({ name, size }) => (
+    `${name} (${formatNumber(size.widthMm)} × ${formatNumber(size.heightMm)} mm)`
+  ));
+  const subject = imageNames.length === 1
+    ? `The ${imageNames[0]} does not fit`
+    : `The ${imageNames.join(" and ")} do not fit`;
+  setMessage(
+    elements.printFitWarning,
+    `${subject} on an A4 sheet in portrait or landscape at the intended print size. Both downloads remain available; use larger paper and print at actual size (100%), not fit-to-page.`,
+    "warning",
+  );
+  elements.printFitWarning.hidden = false;
 }
 
 function renderPreview() {

@@ -318,6 +318,10 @@ h2 {
   color: var(--green);
 }
 
+.status-message[data-kind="warning"] {
+  color: #70451f;
+}
+
 .frame-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
@@ -719,6 +723,16 @@ h2 {
   color: var(--muted);
   font: 0.76rem/1.4 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+}
+
+.print-fit-warning {
+  min-height: 0;
+  margin: 14px 0 0;
+  padding: 11px 13px;
+  border: 1px solid #d7af7c;
+  border-left: 4px solid #bb6832;
+  border-radius: 4px;
+  background: #fff5e4;
 }
 
 .download-row {
