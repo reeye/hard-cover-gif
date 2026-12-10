@@ -240,7 +240,7 @@ function createThumbnail(frame) {
   canvas.width = THUMBNAIL_WIDTH;
   canvas.height = THUMBNAIL_HEIGHT;
   const context = canvas.getContext("2d", { alpha: false });
-  context.fillStyle = "#e8e5db";
+  context.fillStyle = "#e5e9ed";
   context.fillRect(0, 0, canvas.width, canvas.height);
   const layout = getCoverLayout({
     sourceWidth: frame.width,
@@ -447,9 +447,9 @@ function updateGenerateButton() {
   const ready = state.selectedIds.length >= 2 && state.selectedIds.length <= 4 && !state.generating;
   elements.generateButton.disabled = !ready;
   if (state.generating) {
-    setMessage(elements.generateMessage, "Making your composite and overlay…");
+    setMessage(elements.generateMessage, "Generating the composite and overlay…");
   } else if (state.selectedIds.length < 2) {
-    setMessage(elements.generateMessage, "Choose at least two frames to get started.");
+    setMessage(elements.generateMessage, "Select at least two frames to generate the output.");
   } else if (state.selectedIds.length > 4) {
     setMessage(elements.generateMessage, "Choose no more than four frames.", "error");
   } else if (state.generateError) {
@@ -652,7 +652,7 @@ async function generateAnimation() {
     elements.results.hidden = false;
     renderPreview();
     if (prefersReducedMotion()) {
-      setMessage(elements.downloadMessage, "Preview ready. Reduced motion is on; drag or use the arrow keys to explore.", "success");
+      setMessage(elements.downloadMessage, "Preview ready. Reduced motion is on; drag or use the arrow keys to inspect the animation.", "success");
     } else {
       startAnimation();
       setMessage(elements.downloadMessage, "Preview ready. The overlay makes one pass, then stops.", "success");
@@ -772,7 +772,7 @@ function startAnimation() {
       state.animationFrame = requestAnimationFrame(animate);
     } else {
       state.animationFrame = 0;
-      setMessage(elements.downloadMessage, "The pass is complete. Drag or use the arrow keys to explore.", "success");
+      setMessage(elements.downloadMessage, "Preview pass complete. Drag or use the arrow keys to inspect the animation.", "success");
     }
   };
   state.animationFrame = requestAnimationFrame(animate);
