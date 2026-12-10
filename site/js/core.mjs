@@ -234,6 +234,60 @@ export function getCoverLayout({ sourceWidth, sourceHeight, targetWidth, targetH
   };
 }
 
+export function getAspectRatioCanvasDimensions({
+  sourceWidth,
+  sourceHeight,
+  preferredSide = 800,
+  minSide = 256,
+  maxSide = 1600,
+}) {
+  if ([sourceWidth, sourceHeight, preferredSide, minSide, maxSide]
+    .some((value) => !Number.isFinite(value) || value <= 0)
+    || !Number.isInteger(preferredSide)
+    || !Number.isInteger(minSide)
+    || !Number.isInteger(maxSide)
+    || minSide > maxSide) {
+    throw new RangeError("Source and canvas dimensions must be positive whole pixels.");
+  }
+
+  const minimumAspect = minSide / maxSide;
+  const maximumAspect = maxSide / minSide;
+  const sourceAspect = sourceWidth / sourceHeight;
+  const aspect = Math.min(maximumAspect, Math.max(minimumAspect, sourceAspect));
+  const minimumLongSide = minSide * Math.max(aspect, 1 / aspect);
+  const longSide = Math.min(maxSide, Math.max(preferredSide, minimumLongSide));
+
+  if (aspect >= 1) {
+    const width = Math.round(longSide);
+    return { width, height: Math.max(minSide, Math.round(width / aspect)) };
+  }
+
+  const height = Math.round(longSide);
+  return { width: Math.max(minSide, Math.round(height * aspect)), height };
+}
+
+export function getContainLayout({ sourceWidth, sourceHeight, targetWidth, targetHeight, zoom = 1, focusX = 0.5, focusY = 0.5 }) {
+  if ([sourceWidth, sourceHeight, targetWidth, targetHeight].some((value) => !Number.isFinite(value) || value <= 0)) {
+    throw new RangeError("Source and output dimensions must be positive numbers.");
+  }
+  if (!Number.isFinite(zoom) || zoom < 1) {
+    throw new RangeError("Crop zoom must be at least one.");
+  }
+
+  const scale = Math.min(targetWidth / sourceWidth, targetHeight / sourceHeight) * zoom;
+  const drawWidth = sourceWidth * scale;
+  const drawHeight = sourceHeight * scale;
+  const horizontalFocus = Math.min(1, Math.max(0, focusX));
+  const verticalFocus = Math.min(1, Math.max(0, focusY));
+
+  return {
+    drawWidth,
+    drawHeight,
+    offsetX: (targetWidth - drawWidth) * horizontalFocus,
+    offsetY: (targetHeight - drawHeight) * verticalFocus,
+  };
+}
+
 export function radialFrameIndex(angleRadians, frameCount, radialCycles = 48) {
   if (!Number.isFinite(angleRadians)) {
     throw new RangeError("Radial angle must be a finite number.");

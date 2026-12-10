@@ -2,6 +2,8 @@ import {
   createComposite,
   createLinearOverlay,
   createRadialOverlay,
+  getAspectRatioCanvasDimensions,
+  getContainLayout,
   getCoverLayout,
   getLinearGeometry,
   getLinearSliceSize,
@@ -13,7 +15,9 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_STILL_PIXELS = 20_000_000;
 const MAX_OUTPUT_PIXELS = 2_560_000;
 const MAX_OVERLAY_PIXELS = 8_000_000;
+const MIN_OUTPUT_SIDE = 256;
 const MAX_OUTPUT_SIDE = 1600;
+const DEFAULT_CANVAS_SIDE = 800;
 const THUMBNAIL_WIDTH = 140;
 const THUMBNAIL_HEIGHT = 100;
 
@@ -67,6 +71,7 @@ const state = {
   animationFrame: 0,
   gifSourceCanvas: null,
   linearAspectRatio: 0.75,
+  canvasAspectInitialized: false,
   previousMode: "linear",
   sliceUnit: elements.sliceUnit.value,
   drag: null,
@@ -174,10 +179,35 @@ async function loadFiles(fileList) {
   // Replace the current set only after every file in the new selection decoded successfully.
   state.frames = newFrames;
   state.selectedIds = selectedIds;
+  initializeCanvasAspectFromSelection();
   releaseGifSourceCanvas();
   invalidateGenerated();
   renderFrameList();
   renderCropPreview();
+}
+
+function initializeCanvasAspectFromSelection() {
+  if (state.canvasAspectInitialized) {
+    return;
+  }
+  const firstFrame = selectedFrames()[0];
+  if (!firstFrame) {
+    return;
+  }
+
+  const dimensions = getAspectRatioCanvasDimensions({
+    sourceWidth: firstFrame.width,
+    sourceHeight: firstFrame.height,
+    preferredSide: DEFAULT_CANVAS_SIDE,
+    minSide: MIN_OUTPUT_SIDE,
+    maxSide: MAX_OUTPUT_SIDE,
+  });
+  state.linearAspectRatio = dimensions.height / dimensions.width;
+  elements.canvasWidth.value = String(dimensions.width);
+  elements.canvasHeight.value = elements.movement.value === "radial"
+    ? String(dimensions.width)
+    : String(dimensions.height);
+  state.canvasAspectInitialized = true;
 }
 
 function loadStillImage(file) {
@@ -261,7 +291,7 @@ function drawableFor(frame) {
 
 function drawCroppedFrame(frame, context, width, height, crop) {
   const source = drawableFor(frame);
-  const layout = getCoverLayout({
+  const layout = getContainLayout({
     sourceWidth: frame.width,
     sourceHeight: frame.height,
     targetWidth: width,
@@ -280,8 +310,9 @@ function getOutputDimensions() {
   const inputWidth = Number(elements.canvasWidth.value);
   const inputHeight = Number(elements.canvasHeight.value);
   if (!Number.isInteger(inputWidth) || !Number.isInteger(inputHeight)
-    || inputWidth < 256 || inputHeight < 256 || inputWidth > MAX_OUTPUT_SIDE || inputHeight > MAX_OUTPUT_SIDE) {
-    throw new RangeError(`Output dimensions must be whole pixels between 256 and ${MAX_OUTPUT_SIDE}.`);
+    || inputWidth < MIN_OUTPUT_SIDE || inputHeight < MIN_OUTPUT_SIDE
+    || inputWidth > MAX_OUTPUT_SIDE || inputHeight > MAX_OUTPUT_SIDE) {
+    throw new RangeError(`Output dimensions must be whole pixels between ${MIN_OUTPUT_SIDE} and ${MAX_OUTPUT_SIDE}.`);
   }
   const radial = elements.movement.value === "radial";
   const width = inputWidth;

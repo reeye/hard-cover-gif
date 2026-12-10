@@ -2,11 +2,13 @@ import {
   createComposite,
   createLinearOverlay,
   createRadialOverlay,
+  getAspectRatioCanvasDimensions,
   getCoverLayout,
   getLinearGeometry,
   getLinearMovementRange,
   getLinearOverlayGeometry,
   getLinearSliceSize,
+  getContainLayout,
   getRadialGeometry,
   radialFrameIndex,
 } from "../site/js/core.mjs";
@@ -343,10 +345,79 @@ const crop = getCoverLayout({
   focusY: 0.5,
 });
 if (crop.drawWidth !== 200 || crop.drawHeight !== 100 || crop.offsetX !== -100 || crop.offsetY !== 0) {
-  throw new Error("Shared crop framing covers the canvas and respects the selected focal point.");
+  throw new Error("Cover layout fills a thumbnail canvas and respects the selected focal point.");
 }
 
-console.log("Passed: shared freeform crop layout.");
+console.log("Passed: cover layout retained for thumbnails.");
+
+const wideCanvas = getAspectRatioCanvasDimensions({ sourceWidth: 1600, sourceHeight: 800 });
+const tallCanvas = getAspectRatioCanvasDimensions({ sourceWidth: 800, sourceHeight: 1600 });
+if (wideCanvas.width !== 800 || wideCanvas.height !== 400
+  || tallCanvas.width !== 400 || tallCanvas.height !== 800
+  || !Number.isInteger(wideCanvas.width) || !Number.isInteger(wideCanvas.height)
+  || !Number.isInteger(tallCanvas.width) || !Number.isInteger(tallCanvas.height)) {
+  throw new Error("Default canvas dimensions preserve wide and tall source aspect ratios with whole-pixel sizes.");
+}
+
+const wideFrameFit = getContainLayout({
+  sourceWidth: 1600,
+  sourceHeight: 800,
+  targetWidth: wideCanvas.width,
+  targetHeight: wideCanvas.height,
+});
+if (wideFrameFit.drawWidth !== wideCanvas.width || wideFrameFit.drawHeight !== wideCanvas.height
+  || wideFrameFit.offsetX !== 0 || wideFrameFit.offsetY !== 0) {
+  throw new Error("A wide first frame is fully visible at default zoom on its aspect-matched canvas.");
+}
+
+const tallFrameFit = getContainLayout({
+  sourceWidth: 800,
+  sourceHeight: 1600,
+  targetWidth: tallCanvas.width,
+  targetHeight: tallCanvas.height,
+});
+if (tallFrameFit.drawWidth !== tallCanvas.width || tallFrameFit.drawHeight !== tallCanvas.height
+  || tallFrameFit.offsetX !== 0 || tallFrameFit.offsetY !== 0) {
+  throw new Error("A tall first frame is fully visible at default zoom on its aspect-matched canvas.");
+}
+
+const tallFrameOnWideCanvas = getContainLayout({
+  sourceWidth: 400,
+  sourceHeight: 800,
+  targetWidth: wideCanvas.width,
+  targetHeight: wideCanvas.height,
+});
+if (tallFrameOnWideCanvas.drawWidth !== 200 || tallFrameOnWideCanvas.drawHeight !== 400
+  || tallFrameOnWideCanvas.offsetX !== 300 || tallFrameOnWideCanvas.offsetY !== 0) {
+  throw new Error("A tall frame on a wide shared canvas is proportionally fit with transparent side margins.");
+}
+
+const wideFrameOnTallCanvas = getContainLayout({
+  sourceWidth: 800,
+  sourceHeight: 400,
+  targetWidth: tallCanvas.width,
+  targetHeight: tallCanvas.height,
+});
+if (wideFrameOnTallCanvas.drawWidth !== 400 || wideFrameOnTallCanvas.drawHeight !== 200
+  || wideFrameOnTallCanvas.offsetX !== 0 || wideFrameOnTallCanvas.offsetY !== 300) {
+  throw new Error("A wide frame on a tall shared canvas is proportionally fit with transparent top and bottom margins.");
+}
+
+const adjustedTallFrame = getContainLayout({
+  sourceWidth: 400,
+  sourceHeight: 800,
+  targetWidth: wideCanvas.width,
+  targetHeight: wideCanvas.height,
+  zoom: 2,
+  focusX: 0,
+  focusY: 1,
+});
+if (adjustedTallFrame.drawWidth !== 400 || adjustedTallFrame.drawHeight !== 800
+  || adjustedTallFrame.offsetX !== 0 || adjustedTallFrame.offsetY !== -400) {
+  throw new Error("Shared zoom and position remain available for mixed-aspect frames.");
+}
+
+console.log("Passed: aspect-matched defaults and mixed-aspect frame fitting.");
 
 const sectorWidth = (2 * Math.PI) / (2 * 4);
 if (radialFrameIndex(0.01, 2, 4) !== 0 || radialFrameIndex(sectorWidth + 0.01, 2, 4) !== 1) {
