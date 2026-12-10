@@ -1,4 +1,15 @@
-export function createComposite({ frames, width, height, mode = "linear", orientation = "vertical", slicePx = 1, radialCycles = 48 }) {
+const LINEAR_BARRIER_PATTERNS = ["straight", "sinus", "chessboard", "zigzag"];
+
+export function createComposite({
+  frames,
+  width,
+  height,
+  mode = "linear",
+  movement = "horizontal",
+  barrierPattern = "straight",
+  slicePx = 1,
+  radialCycles = 48,
+}) {
   if (!Array.isArray(frames) || frames.length < 2 || frames.length > 4) {
     throw new RangeError("Choose between two and four source frames.");
   }
@@ -8,8 +19,11 @@ export function createComposite({ frames, width, height, mode = "linear", orient
   if (mode !== "linear" && mode !== "radial") {
     throw new RangeError("Unsupported composite pattern.");
   }
-  if (mode === "linear" && orientation !== "vertical" && orientation !== "horizontal") {
-    throw new RangeError("Choose vertical or horizontal barriers.");
+  if (mode === "linear" && movement !== "horizontal" && movement !== "vertical") {
+    throw new RangeError("Choose horizontal or vertical movement.");
+  }
+  if (mode === "linear" && !LINEAR_BARRIER_PATTERNS.includes(barrierPattern)) {
+    throw new RangeError("Choose a supported linear barrier pattern.");
   }
   if (mode === "linear" && (!Number.isInteger(slicePx) || slicePx < 1)) {
     throw new RangeError("Slice width must be a positive whole number of pixels.");
@@ -28,12 +42,17 @@ export function createComposite({ frames, width, height, mode = "linear", orient
 
   const data = new Uint8ClampedArray(expectedLength);
   const frameCount = frames.length;
+  const acrossLength = movement === "horizontal" ? height : width;
+  const barrierDisplacements = mode === "linear"
+    ? getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barrierPattern })
+    : null;
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const coordinate = orientation === "vertical" ? x : y;
+      const alongCoordinate = movement === "horizontal" ? x : y;
+      const acrossCoordinate = movement === "horizontal" ? y : x;
       const frameIndex = mode === "radial"
         ? radialFrameIndex(Math.atan2(y + 0.5 - height / 2, x + 0.5 - width / 2), frameCount, radialCycles)
-        : linearFrameIndex(coordinate, slicePx, frameCount);
+        : linearFrameIndex(alongCoordinate, barrierDisplacements[acrossCoordinate], slicePx, frameCount);
       const pixelOffset = (y * width + x) * 4;
       const source = frames[frameIndex].data;
       data[pixelOffset] = source[pixelOffset];
@@ -74,21 +93,21 @@ export function getLinearSliceSize({ sliceWidth, sliceUnit, canvasWidth, printWi
   };
 }
 
-export function getLinearOverlayGeometry({ width, height, orientation = "vertical" }) {
+export function getLinearOverlayGeometry({ width, height, movement = "horizontal" }) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new RangeError("Canvas dimensions must be positive whole pixels.");
   }
-  if (orientation !== "vertical" && orientation !== "horizontal") {
-    throw new RangeError("Choose vertical or horizontal barriers.");
+  if (movement !== "horizontal" && movement !== "vertical") {
+    throw new RangeError("Choose horizontal or vertical movement.");
   }
 
-  const travelDimension = orientation === "vertical" ? width : height;
+  const travelDimension = movement === "horizontal" ? width : height;
   const overlayDimension = Math.round(travelDimension * 1.5);
   // Keep the mask on the pixel grid; any odd extra pixel goes on the far end.
   const alignmentOffset = Math.floor((overlayDimension - travelDimension) / 2);
   return {
-    width: orientation === "vertical" ? overlayDimension : width,
-    height: orientation === "horizontal" ? overlayDimension : height,
+    overlayWidth: movement === "horizontal" ? overlayDimension : width,
+    overlayHeight: movement === "vertical" ? overlayDimension : height,
     alignmentOffset,
   };
 }
@@ -118,29 +137,37 @@ export function getLinearMovementRange({ alignmentOffset, frameCount, slicePx })
   };
 }
 
-export function createLinearOverlay({ width, height, frameCount, slicePx, orientation = "vertical" }) {
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
-    throw new RangeError("Canvas dimensions must be positive whole pixels.");
-  }
-  if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 4) {
-    throw new RangeError("Choose between two and four source frames.");
-  }
-  if (!Number.isInteger(slicePx) || slicePx < 1) {
-    throw new RangeError("Slice width must be a positive whole number of pixels.");
-  }
-  if (orientation !== "vertical" && orientation !== "horizontal") {
-    throw new RangeError("Choose vertical or horizontal barriers.");
+export function getLinearGeometry({ width, height, frameCount, slicePx, movement = "horizontal" }) {
+  const geometry = getLinearOverlayGeometry({ width, height, movement });
+  const movementRange = getLinearMovementRange({
+    alignmentOffset: geometry.alignmentOffset,
+    frameCount,
+    slicePx,
+  });
+  return { ...geometry, ...movementRange };
+}
+
+export function createLinearOverlay({ width, height, frameCount, slicePx, movement = "horizontal", barrierPattern = "straight" }) {
+  if (!LINEAR_BARRIER_PATTERNS.includes(barrierPattern)) {
+    throw new RangeError("Choose a supported linear barrier pattern.");
   }
 
-  const geometry = getLinearOverlayGeometry({ width, height, orientation });
-  const { width: overlayWidth, height: overlayHeight, alignmentOffset } = geometry;
-  const { travelPx } = getLinearMovementRange({ alignmentOffset, frameCount, slicePx });
+  const geometry = getLinearGeometry({ width, height, frameCount, slicePx, movement });
+  const { overlayWidth, overlayHeight, alignmentOffset } = geometry;
   const data = new Uint8ClampedArray(overlayWidth * overlayHeight * 4);
+  const acrossLength = movement === "horizontal" ? height : width;
+  const barrierDisplacements = getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barrierPattern });
 
   for (let y = 0; y < overlayHeight; y += 1) {
     for (let x = 0; x < overlayWidth; x += 1) {
-      const coordinate = orientation === "vertical" ? x : y;
-      const frameIndex = linearFrameIndex(coordinate - alignmentOffset, slicePx, frameCount);
+      const alongCoordinate = movement === "horizontal" ? x : y;
+      const acrossCoordinate = movement === "horizontal" ? y : x;
+      const frameIndex = linearFrameIndex(
+        alongCoordinate - alignmentOffset,
+        barrierDisplacements[acrossCoordinate],
+        slicePx,
+        frameCount,
+      );
       const pixelOffset = (y * overlayWidth + x) * 4;
       if (frameIndex !== 0) {
         data[pixelOffset + 3] = 255;
@@ -149,16 +176,36 @@ export function createLinearOverlay({ width, height, frameCount, slicePx, orient
   }
 
   return {
+    ...geometry,
     width: overlayWidth,
     height: overlayHeight,
-    travelPx,
-    alignmentOffset,
     data,
   };
 }
 
-function linearFrameIndex(coordinate, slicePx, frameCount) {
-  const scaledSlice = coordinate / slicePx;
+function getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barrierPattern }) {
+  const cyclePx = frameCount * slicePx;
+  // Sinus and zigzag offsets span one wave across the perpendicular axis and shift by half a frame cycle.
+  return Array.from({ length: acrossLength }, (_, acrossCoordinate) => {
+    const acrossPosition = acrossCoordinate + 0.5;
+    if (barrierPattern === "sinus") {
+      return (cyclePx / 2) * Math.sin((2 * Math.PI * acrossPosition) / acrossLength);
+    }
+    if (barrierPattern === "chessboard") {
+      // Shift one slice per perpendicular cell so the composite forms square, staggered frame cells.
+      return Math.floor(acrossPosition / slicePx) * slicePx;
+    }
+    if (barrierPattern === "zigzag") {
+      const cyclePosition = (acrossPosition / acrossLength) % 1;
+      const triangle = 1 - 4 * Math.abs(cyclePosition - 0.5);
+      return (cyclePx / 2) * triangle;
+    }
+    return 0;
+  });
+}
+
+function linearFrameIndex(alongCoordinate, barrierDisplacement, slicePx, frameCount) {
+  const scaledSlice = (alongCoordinate - barrierDisplacement) / slicePx;
   const sliceIndex = Math.floor(scaledSlice + Number.EPSILON * Math.max(1, Math.abs(scaledSlice)));
   return ((sliceIndex % frameCount) + frameCount) % frameCount;
 }

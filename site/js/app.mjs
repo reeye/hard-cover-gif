@@ -3,8 +3,7 @@ import {
   createLinearOverlay,
   createRadialOverlay,
   getCoverLayout,
-  getLinearMovementRange,
-  getLinearOverlayGeometry,
+  getLinearGeometry,
   getLinearSliceSize,
 } from "./core.mjs";
 import { decodeGif } from "./gif.mjs";
@@ -36,9 +35,9 @@ const elements = {
   cropFocusY: document.querySelector("#crop-focus-y"),
   cropFocusYValue: document.querySelector("#focus-y-value"),
   squareNote: document.querySelector("#square-note"),
-  patternMode: document.querySelector("#pattern-mode"),
-  orientationField: document.querySelector("#orientation-field"),
-  orientation: document.querySelector("#orientation"),
+  movement: document.querySelector("#movement"),
+  barrierPatternField: document.querySelector("#barrier-pattern-field"),
+  barrierPattern: document.querySelector("#barrier-pattern"),
   printWidth: document.querySelector("#print-width"),
   sliceSettings: document.querySelector("#slice-settings"),
   sliceWidth: document.querySelector("#slice-width"),
@@ -284,7 +283,7 @@ function getOutputDimensions() {
     || inputWidth < 256 || inputHeight < 256 || inputWidth > MAX_OUTPUT_SIDE || inputHeight > MAX_OUTPUT_SIDE) {
     throw new RangeError(`Output dimensions must be whole pixels between 256 and ${MAX_OUTPUT_SIDE}.`);
   }
-  const radial = elements.patternMode.value === "radial";
+  const radial = elements.movement.value === "radial";
   const width = inputWidth;
   const height = radial ? inputWidth : inputHeight;
   if (width * height > MAX_OUTPUT_PIXELS) {
@@ -435,8 +434,9 @@ function invalidateGenerated() {
 }
 
 function updateModeControls() {
-  const mode = elements.patternMode.value;
-  const radial = mode === "radial";
+  const movement = elements.movement.value;
+  const radial = movement === "radial";
+  const mode = radial ? "radial" : "linear";
   if (radial && state.previousMode !== "radial") {
     const currentWidth = Number(elements.canvasWidth.value) || 800;
     const currentHeight = Number(elements.canvasHeight.value) || 600;
@@ -449,17 +449,20 @@ function updateModeControls() {
   }
   state.previousMode = mode;
   elements.canvasHeight.disabled = radial;
-  elements.orientationField.hidden = radial;
+  elements.barrierPatternField.hidden = radial;
   elements.sliceSettings.hidden = radial;
   elements.radialSettings.hidden = !radial;
   elements.squareNote.hidden = !radial;
-  elements.patternHelp.textContent = radial
-    ? "The overlay rotates around the fixed center. Radial cycles set how many times the selected frames repeat around the circle."
-    : "The overlay moves perpendicular to the barrier lines. With n frames, each opening is one slice wide and each black barrier is (n − 1) slices wide.";
+  if (radial) {
+    elements.patternHelp.textContent = "The overlay rotates around the fixed center. Radial cycles set how many times the selected frames repeat around the circle.";
+  } else {
+    const direction = movement === "horizontal" ? "horizontally" : "vertically";
+    elements.patternHelp.textContent = `The overlay travels ${direction}; barriers run perpendicular to movement. With n frames, each opening is one slice wide and each black barrier is (n − 1) slices wide.`;
+  }
 }
 
 function onDimensionChange() {
-  if (elements.patternMode.value === "radial") {
+  if (elements.movement.value === "radial") {
     if (document.activeElement === elements.canvasWidth) {
       elements.canvasHeight.value = elements.canvasWidth.value;
     }
@@ -499,13 +502,13 @@ async function generateAnimation() {
     if (!Number.isFinite(printWidthMm) || printWidthMm < 25 || printWidthMm > 300) {
       throw new RangeError("Set the intended print width between 25 and 300 mm.");
     }
-    const mode = elements.patternMode.value;
-    const orientation = elements.orientation.value;
+    const movement = elements.movement.value;
+    const mode = movement === "radial" ? "radial" : "linear";
+    const barrierPattern = elements.barrierPattern.value;
     let slicePx = 0;
     let sliceMm = 0;
     let sliceWidth = 0;
     let radialCycles = 48;
-    let linearMovement = null;
     if (mode === "linear") {
       sliceWidth = Number(elements.sliceWidth.value);
       if (!Number.isFinite(sliceWidth) || sliceWidth <= 0 || sliceWidth > 20) {
@@ -524,20 +527,19 @@ async function generateAnimation() {
       }
     }
 
-    if (mode === "linear") {
-      const overlayGeometry = getLinearOverlayGeometry({
+    const linearGeometry = mode === "linear"
+      ? getLinearGeometry({
         width: dimensions.width,
         height: dimensions.height,
-        orientation,
-      });
-      if (overlayGeometry.width * overlayGeometry.height > MAX_OVERLAY_PIXELS) {
-        throw new RangeError("This canvas creates an overlay that is too large. Reduce the canvas dimensions and try again.");
-      }
-      linearMovement = getLinearMovementRange({
-        alignmentOffset: overlayGeometry.alignmentOffset,
         frameCount: frames.length,
         slicePx,
-      });
+        movement,
+      })
+      : null;
+    if (linearGeometry) {
+      if (linearGeometry.overlayWidth * linearGeometry.overlayHeight > MAX_OVERLAY_PIXELS) {
+        throw new RangeError("This canvas creates an overlay that is too large. Reduce the canvas dimensions and try again.");
+      }
     }
 
     const crop = getCropSettings();
@@ -555,8 +557,9 @@ async function generateAnimation() {
       frames: preparedFrames,
       width: dimensions.width,
       height: dimensions.height,
-      mode: mode === "radial" ? "radial" : "linear",
-      orientation,
+      mode,
+      movement,
+      barrierPattern,
       slicePx,
       radialCycles,
     });
@@ -572,7 +575,8 @@ async function generateAnimation() {
         height: dimensions.height,
         frameCount: frames.length,
         slicePx,
-        orientation,
+        movement,
+        barrierPattern,
       });
       travelPx = overlayPixels.travelPx;
     }
@@ -581,7 +585,8 @@ async function generateAnimation() {
 
     state.generated = {
       mode,
-      orientation,
+      movement,
+      barrierPattern,
       width: dimensions.width,
       height: dimensions.height,
       printWidthMm,
@@ -597,9 +602,9 @@ async function generateAnimation() {
       overlayCanvas,
       overlayWidth: overlayPixels.width,
       overlayHeight: overlayPixels.height,
-      translationStart: linearMovement?.translationStart ?? 0,
-      translationEnd: linearMovement?.translationEnd ?? 0,
-      translation: linearMovement?.translationStart ?? 0,
+      translationStart: linearGeometry?.translationStart ?? 0,
+      translationEnd: linearGeometry?.translationEnd ?? 0,
+      translation: linearGeometry?.translationStart ?? 0,
       rotation: 0,
     };
     state.generateError = "";
@@ -639,10 +644,16 @@ function renderOutputSummary(frameCount) {
   const compositeHeightMm = output.printWidthMm * output.height / output.width;
   const overlayWidthMm = output.overlayWidth * 1000 / output.pixelsPerMeter;
   const overlayHeightMm = output.overlayHeight * 1000 / output.pixelsPerMeter;
-  const lineLabel = output.orientation === "vertical" ? "vertical barriers" : "horizontal barriers";
+  const movementLabel = output.movement === "horizontal" ? "Horizontal movement" : "Vertical movement";
+  const barrierPatternLabel = {
+    straight: "Straight line",
+    sinus: "Sinus curve",
+    chessboard: "Chessboard",
+    zigzag: "Zigzag",
+  }[output.barrierPattern];
   const patternLabel = output.mode === "radial"
     ? `Circular radial · ${output.radialCycles} cycles / ${output.radialCycles * frameCount} sectors`
-    : `${lineLabel} · ${output.slicePx} px per slice (${formatNumber(output.sliceMm, 6)} mm actual; entered ${formatNumber(output.sliceWidth)} ${output.sliceUnit})`;
+    : `${movementLabel} · ${barrierPatternLabel} · ${output.slicePx} px per slice (${formatNumber(output.sliceMm, 6)} mm actual; entered ${formatNumber(output.sliceWidth, 6)} ${output.sliceUnit})`;
   elements.outputSummary.textContent = `${patternLabel} · Composite ${output.width} × ${output.height} px (${formatNumber(output.printWidthMm)} × ${formatNumber(compositeHeightMm)} mm) · Overlay ${output.overlayWidth} × ${output.overlayHeight} px (${formatNumber(overlayWidthMm)} × ${formatNumber(overlayHeightMm)} mm)`;
 }
 
@@ -660,7 +671,7 @@ function renderPreview() {
     context.rotate(output.rotation);
     context.drawImage(output.overlayCanvas, -output.overlayWidth / 2, -output.overlayHeight / 2);
     context.restore();
-  } else if (output.orientation === "vertical") {
+  } else if (output.movement === "horizontal") {
     context.drawImage(output.overlayCanvas, output.translation, 0);
   } else {
     context.drawImage(output.overlayCanvas, 0, output.translation);
@@ -728,7 +739,7 @@ function startDrag(event) {
     }
     : {
       mode: "linear",
-      startCoordinate: output.orientation === "vertical" ? point.x : point.y,
+      startCoordinate: output.movement === "horizontal" ? point.x : point.y,
       startTranslation: output.translation,
     };
   elements.previewCanvas.setPointerCapture(event.pointerId);
@@ -749,7 +760,7 @@ function moveDrag(event) {
     output.rotation += delta;
     state.drag.lastAngle = angle;
   } else {
-    const coordinate = output.orientation === "vertical" ? point.x : point.y;
+    const coordinate = output.movement === "horizontal" ? point.x : point.y;
     const delta = coordinate - state.drag.startCoordinate;
     output.translation = Math.min(output.translationEnd, Math.max(output.translationStart, state.drag.startTranslation + delta));
   }
@@ -780,7 +791,7 @@ function handlePreviewKey(event) {
   const output = state.generated;
   if (output.mode === "radial") {
     output.rotation += (direction[0] + direction[1]) * amount * Math.PI / 180;
-  } else if (output.orientation === "vertical") {
+  } else if (output.movement === "horizontal") {
     output.translation = Math.min(output.translationEnd, Math.max(output.translationStart, output.translation + direction[0] * amount));
   } else {
     output.translation = Math.min(output.translationEnd, Math.max(output.translationStart, output.translation + direction[1] * amount));
@@ -859,12 +870,12 @@ for (const control of [elements.cropZoom, elements.cropFocusX, elements.cropFocu
   });
 }
 
-elements.patternMode.addEventListener("change", () => {
+elements.movement.addEventListener("change", () => {
   updateModeControls();
   invalidateGenerated();
   renderCropPreview();
 });
-for (const control of [elements.orientation, elements.printWidth, elements.sliceWidth, elements.radialCycles]) {
+for (const control of [elements.barrierPattern, elements.printWidth, elements.sliceWidth, elements.radialCycles]) {
   control.addEventListener("input", () => {
     invalidateGenerated();
     renderCropPreview();

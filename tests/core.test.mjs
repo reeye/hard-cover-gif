@@ -3,6 +3,7 @@ import {
   createLinearOverlay,
   createRadialOverlay,
   getCoverLayout,
+  getLinearGeometry,
   getLinearMovementRange,
   getLinearOverlayGeometry,
   getLinearSliceSize,
@@ -45,7 +46,7 @@ const result = createComposite({
   width: 4,
   height: 1,
   mode: "linear",
-  orientation: "vertical",
+  movement: "horizontal",
   slicePx: 1,
 });
 
@@ -58,20 +59,20 @@ assertPixelsEqual(
 console.log("Passed: linear composite slice order.");
 
 const overlay = createLinearOverlay({
-  width: 24,
+  width: 12,
   height: 1,
   frameCount: 3,
-  slicePx: 2,
-  orientation: "vertical",
+  slicePx: 1,
+  movement: "horizontal",
 });
 
 assertPixelsEqual(
   overlay.data.filter((_, index) => index % 4 === 3),
-  Array.from({ length: 36 }, (_, index) => [0, 0, 255, 255, 255, 255][index % 6]),
-  "Linear overlay masks use whole-pixel openings and barriers for integer slice widths.",
+  Array.from({ length: 18 }, (_, index) => [0, 255, 255][index % 3]),
+  "Linear overlay uses whole-pixel openings and barriers for integer slice widths.",
 );
-if (overlay.width !== 36 || overlay.height !== 1 || overlay.travelPx !== 6 || overlay.alignmentOffset !== 6) {
-  throw new Error("Vertical linear overlay uses the centered 1.5x geometry and an integral frame-cycle travel.");
+if (overlay.width !== 18 || overlay.height !== 1 || overlay.travelPx !== 3 || overlay.alignmentOffset !== 3) {
+  throw new Error("Horizontal movement overlay uses the centered 1.5x geometry and an integral frame-cycle travel.");
 }
 
 const horizontalOverlay = createLinearOverlay({
@@ -79,7 +80,7 @@ const horizontalOverlay = createLinearOverlay({
   height: 16,
   frameCount: 2,
   slicePx: 2,
-  orientation: "horizontal",
+  movement: "vertical",
 });
 assertPixelsEqual(
   Array.from({ length: horizontalOverlay.height }, (_, y) => horizontalOverlay.data[(y * horizontalOverlay.width) * 4 + 3]),
@@ -91,7 +92,127 @@ if (horizontalOverlay.width !== 2 || horizontalOverlay.height !== 24
   throw new Error("Horizontal linear overlay keeps its perpendicular axis aligned and its sizing integral.");
 }
 
-console.log("Passed: integer linear slice masks and both overlay directions.");
+console.log("Passed: integer linear slice masks in both movement directions.");
+
+function solidImageFrame(width, height, color) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let offset = 0; offset < data.length; offset += 4) {
+    data.set([...color, 255], offset);
+  }
+  return { data };
+}
+
+function modulo(value, divisor) {
+  return ((value % divisor) + divisor) % divisor;
+}
+
+const patternFrameColors = [[12, 34, 56], [210, 180, 90]];
+const baseLinearPatterns = {
+  straight: {
+    horizontal: ["0101", "0101", "0101", "0101"],
+    vertical: ["0000", "1111", "0000", "1111"],
+  },
+  sinus: {
+    horizontal: ["1010", "1010", "0101", "0101"],
+    vertical: ["1100", "0011", "1100", "0011"],
+  },
+  chessboard: {
+    horizontal: ["0101", "1010", "0101", "1010"],
+    vertical: ["0101", "1010", "0101", "1010"],
+  },
+  zigzag: {
+    horizontal: ["0101", "1010", "1010", "0101"],
+    vertical: ["0110", "1001", "0110", "1001"],
+  },
+};
+
+for (const [barrierPattern, expectedByMovement] of Object.entries(baseLinearPatterns)) {
+  for (const [movement, baseRows] of Object.entries(expectedByMovement)) {
+    const width = movement === "horizontal" ? 8 : 4;
+    const height = movement === "vertical" ? 8 : 4;
+    const expectedRows = movement === "horizontal"
+      ? baseRows.map((row) => row.repeat(2))
+      : [...baseRows, ...baseRows];
+    const expectedGrid = expectedRows.map((row) => Array.from(row, Number));
+    const frames = patternFrameColors.map((color) => solidImageFrame(width, height, color));
+    const expectedComposite = expectedGrid.flatMap((row) => row.flatMap((frameIndex) => [
+      ...patternFrameColors[frameIndex],
+      255,
+    ]));
+    const composite = createComposite({
+      frames,
+      width,
+      height,
+      mode: "linear",
+      movement,
+      barrierPattern,
+      slicePx: 1,
+    });
+    assertPixelsEqual(
+      composite.data,
+      expectedComposite,
+      barrierPattern + " composite follows " + movement + " movement and selected-frame order.",
+    );
+
+    const overlay = createLinearOverlay({
+      width,
+      height,
+      frameCount: frames.length,
+      slicePx: 1,
+      movement,
+      barrierPattern,
+    });
+    const geometry = getLinearGeometry({ width, height, frameCount: frames.length, slicePx: 1, movement });
+    const expectedOverlayWidth = movement === "horizontal" ? 12 : width;
+    const expectedOverlayHeight = movement === "vertical" ? 12 : height;
+    if (overlay.width !== expectedOverlayWidth || overlay.height !== expectedOverlayHeight
+      || overlay.travelPx !== 2 || overlay.alignmentOffset !== 2
+      || geometry.overlayWidth !== overlay.width || geometry.overlayHeight !== overlay.height) {
+      throw new Error(barrierPattern + " overlay extends along " + movement + " movement and stays centered.");
+    }
+
+    const expectedAlpha = [];
+    for (let y = 0; y < overlay.height; y += 1) {
+      for (let x = 0; x < overlay.width; x += 1) {
+        const alongCoordinate = movement === "horizontal" ? x : y;
+        const framePosition = modulo(alongCoordinate - overlay.alignmentOffset, frames.length);
+        const frameIndex = movement === "horizontal"
+          ? expectedGrid[y][framePosition]
+          : expectedGrid[framePosition][x];
+        expectedAlpha.push(frameIndex === 0 ? 0 : 255);
+      }
+    }
+    const actualAlpha = Array.from({ length: overlay.width * overlay.height }, (_, index) => overlay.data[index * 4 + 3]);
+    assertPixelsEqual(
+      actualAlpha,
+      expectedAlpha,
+      barrierPattern + " overlay alpha matches its " + movement + " composite geometry.",
+    );
+    for (let offset = 0; offset < overlay.data.length; offset += 4) {
+      if (overlay.data[offset] !== 0 || overlay.data[offset + 1] !== 0 || overlay.data[offset + 2] !== 0) {
+        throw new Error(barrierPattern + " overlay barriers are black for " + movement + " movement.");
+      }
+    }
+  }
+}
+
+console.log("Passed: straight, sinus, chessboard, and zigzag geometry in both movement directions.");
+
+const selectedOrderColors = [[0, 0, 255], [255, 0, 0], [0, 255, 0]];
+const selectedOrderFrames = selectedOrderColors.map((color) => solidImageFrame(12, 1, color));
+const selectedOrderComposite = createComposite({
+  frames: selectedOrderFrames,
+  width: 12,
+  height: 1,
+  mode: "linear",
+  movement: "horizontal",
+  slicePx: 1,
+});
+assertPixelsEqual(
+  selectedOrderComposite.data,
+  Array.from({ length: 12 }, (_, index) => [...selectedOrderColors[index % selectedOrderColors.length], 255]).flat(),
+  "Linear composites cycle through frames in the supplied selected-frame order.",
+);
 
 const snappedSlices = [
   { sliceWidth: 0.1, slicePx: 1, sliceMm: 0.125 },
@@ -106,10 +227,9 @@ for (const expected of snappedSlices) {
     printWidthMm: 100,
   });
   if (actual.slicePx !== expected.slicePx || Math.abs(actual.sliceMm - expected.sliceMm) > Number.EPSILON) {
-    throw new Error(`Millimeter slice ${expected.sliceWidth} snaps to ${expected.slicePx} px (${expected.sliceMm} mm).`);
+    throw new Error("Millimeter slice " + expected.sliceWidth + " snaps to " + expected.slicePx + " px (" + expected.sliceMm + " mm).");
   }
 }
-
 const snappedPixelSlice = getLinearSliceSize({
   sliceWidth: 2.6,
   sliceUnit: "px",
@@ -117,7 +237,7 @@ const snappedPixelSlice = getLinearSliceSize({
   printWidthMm: 100,
 });
 if (snappedPixelSlice.slicePx !== 3 || snappedPixelSlice.sliceMm !== 0.375) {
-  throw new Error("Pixel slice input also resolves to a whole-pixel mask and its actual physical width.");
+  throw new Error("Pixel slice input resolves to a whole-pixel mask and its actual physical width.");
 }
 assertThrows(() => getLinearSliceSize({
   sliceWidth: 0.05,
@@ -125,61 +245,43 @@ assertThrows(() => getLinearSliceSize({
   canvasWidth: 800,
   printWidthMm: 100,
 }), RangeError, "A slice that rounds to zero pixels cannot produce an empty mask.");
-
 assertThrows(() => createComposite({
   frames: [first, second],
   width: 4,
   height: 1,
   mode: "linear",
+  movement: "horizontal",
   slicePx: 1.5,
 }), RangeError, "Linear composites reject fractional-pixel slice widths.");
 assertThrows(() => createLinearOverlay({
-  width: 8,
-  height: 1,
-  frameCount: 3,
+  width: 800,
+  height: 600,
+  frameCount: 2,
   slicePx: 1.5,
+  movement: "horizontal",
 }), RangeError, "Linear overlays reject fractional-pixel slice widths.");
+console.log("Passed: fractional conversion, actual sizes, and whole-pixel validation.");
 
-console.log("Passed: linear slice conversion and whole-pixel validation.");
-
-const linearGeometryCases = [
-  {
-    input: { width: 800, height: 601, orientation: "vertical" },
-    expected: { width: 1200, height: 601, alignmentOffset: 200 },
-  },
-  {
-    input: { width: 801, height: 600, orientation: "vertical" },
-    expected: { width: 1202, height: 600, alignmentOffset: 200 },
-  },
-  {
-    input: { width: 601, height: 802, orientation: "horizontal" },
-    expected: { width: 601, height: 1203, alignmentOffset: 200 },
-  },
-  {
-    input: { width: 600, height: 801, orientation: "horizontal" },
-    expected: { width: 600, height: 1202, alignmentOffset: 200 },
-  },
+const geometryCases = [
+  { width: 800, height: 601, movement: "horizontal", overlayWidth: 1200, overlayHeight: 601, alignmentOffset: 200 },
+  { width: 801, height: 600, movement: "horizontal", overlayWidth: 1202, overlayHeight: 600, alignmentOffset: 200 },
+  { width: 601, height: 802, movement: "vertical", overlayWidth: 601, overlayHeight: 1203, alignmentOffset: 200 },
+  { width: 600, height: 801, movement: "vertical", overlayWidth: 600, overlayHeight: 1202, alignmentOffset: 200 },
 ];
-for (const { input, expected } of linearGeometryCases) {
-  const geometry = getLinearOverlayGeometry(input);
-  if (geometry.width !== expected.width || geometry.height !== expected.height
-    || geometry.alignmentOffset !== expected.alignmentOffset
-    || !Number.isInteger(geometry.width) || !Number.isInteger(geometry.height)
-    || !Number.isInteger(geometry.alignmentOffset)) {
-    throw new Error(`${input.orientation} overlay keeps its perpendicular axis aligned and uses centered integral sizing.`);
-  }
-
-  const compositeTravelDimension = input.orientation === "vertical" ? input.width : input.height;
-  const overlayTravelDimension = input.orientation === "vertical" ? geometry.width : geometry.height;
+for (const expected of geometryCases) {
+  const geometry = getLinearGeometry({ ...expected, frameCount: 2, slicePx: 1 });
+  const compositeTravelDimension = expected.movement === "horizontal" ? expected.width : expected.height;
+  const overlayTravelDimension = expected.movement === "horizontal" ? geometry.overlayWidth : geometry.overlayHeight;
   const trailingExtension = overlayTravelDimension - compositeTravelDimension - geometry.alignmentOffset;
-  if (Math.abs(overlayTravelDimension - compositeTravelDimension * 1.5) > 0.5
-    || !Number.isInteger(trailingExtension)
-    || Math.abs(geometry.alignmentOffset - trailingExtension) > 1) {
-    throw new Error("Linear overlay is the nearest centered whole-pixel size to 1.5x with balanced integral end extensions.");
+  if (geometry.overlayWidth !== expected.overlayWidth || geometry.overlayHeight !== expected.overlayHeight
+    || geometry.alignmentOffset !== expected.alignmentOffset
+    || !Number.isInteger(geometry.overlayWidth) || !Number.isInteger(geometry.overlayHeight)
+    || Math.abs(overlayTravelDimension - compositeTravelDimension * 1.5) > 0.5
+    || !Number.isInteger(trailingExtension) || Math.abs(geometry.alignmentOffset - trailingExtension) > 1) {
+    throw new Error(expected.movement + " movement keeps 1.5x sizing centered and integral for odd/even dimensions.");
   }
 }
-
-console.log("Passed: centered 1.5x linear geometry for both directions and odd/even dimensions.");
+console.log("Passed: centered 1.5x movement-axis geometry for both directions and odd/even dimensions.");
 
 const reportedSlice = getLinearSliceSize({
   sliceWidth: 20,
@@ -187,40 +289,48 @@ const reportedSlice = getLinearSliceSize({
   canvasWidth: 800,
   printWidthMm: 25,
 });
-const reportedGeometry = getLinearOverlayGeometry({ width: 800, height: 600, orientation: "vertical" });
-if (reportedSlice.slicePx !== 640 || reportedGeometry.alignmentOffset !== 200) {
+const reportedOverlay = getLinearOverlayGeometry({ width: 800, height: 600, movement: "horizontal" });
+if (reportedSlice.slicePx !== 640 || reportedOverlay.alignmentOffset !== 200) {
   throw new Error("The large-slice regression scenario keeps the expected 640-pixel slice and 200-pixel margin.");
 }
 assertThrows(() => getLinearMovementRange({
-  alignmentOffset: reportedGeometry.alignmentOffset,
+  alignmentOffset: reportedOverlay.alignmentOffset,
   frameCount: 2,
   slicePx: reportedSlice.slicePx,
 }), RangeError, "A full cycle larger than the fixed overlay margin is rejected.", "Reduce the slice width");
+assertThrows(() => getLinearGeometry({
+  width: 800,
+  height: 600,
+  frameCount: 2,
+  slicePx: reportedSlice.slicePx,
+  movement: "horizontal",
+}), RangeError, "Oversized generation is rejected before raster allocation.", "Reduce the slice width");
 assertThrows(() => createLinearOverlay({
   width: 800,
   height: 600,
   frameCount: 2,
   slicePx: reportedSlice.slicePx,
+  movement: "horizontal",
 }), RangeError, "An oversized full-cycle overlay cannot be generated.", "Reduce the slice width");
 
 const coverWidth = 800;
-const coverGeometry = getLinearOverlayGeometry({ width: coverWidth, height: 600, orientation: "vertical" });
-const boundaryMovement = getLinearMovementRange({
-  alignmentOffset: coverGeometry.alignmentOffset,
+const boundaryGeometry = getLinearGeometry({
+  width: coverWidth,
+  height: 600,
   frameCount: 2,
   slicePx: 100,
+  movement: "horizontal",
 });
-if (boundaryMovement.travelPx !== coverGeometry.alignmentOffset
-  || boundaryMovement.translationStart !== -200 || boundaryMovement.translationEnd !== 0) {
+if (boundaryGeometry.travelPx !== boundaryGeometry.alignmentOffset
+  || boundaryGeometry.translationStart !== -200 || boundaryGeometry.translationEnd !== 0) {
   throw new Error("A full frame cycle equal to the centered margin remains a valid drag range.");
 }
-for (let translation = boundaryMovement.translationStart; translation <= boundaryMovement.translationEnd; translation += 0.25) {
-  const overlayRight = translation + coverGeometry.width;
+for (let translation = boundaryGeometry.translationStart; translation <= boundaryGeometry.translationEnd; translation += 0.25) {
+  const overlayRight = translation + boundaryGeometry.overlayWidth;
   if (translation > 0 || overlayRight < coverWidth) {
     throw new Error("The composite remains covered by the overlay throughout the valid drag range.");
   }
 }
-
 console.log("Passed: full-cycle travel validation and coverage at the centered-margin boundary.");
 
 const crop = getCoverLayout({
@@ -264,7 +374,7 @@ const horizontalComposite = createComposite({
   width: 2,
   height: 2,
   mode: "linear",
-  orientation: "horizontal",
+  movement: "vertical",
   slicePx: 1,
 });
 assertPixelsEqual(
