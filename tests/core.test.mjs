@@ -2,6 +2,8 @@ import {
   createComposite,
   createLinearOverlay,
   createRadialOverlay,
+  getAspectRatioCanvasDimensions,
+  getContainLayout,
   getCoverLayout,
   getRadialGeometry,
   radialFrameIndex,
@@ -27,14 +29,14 @@ const result = createComposite({
   width: 4,
   height: 1,
   mode: "linear",
-  orientation: "vertical",
+  movement: "horizontal",
   slicePx: 1,
 });
 
 assertPixelsEqual(
   result.data,
   [255, 0, 0, 255, 0, 200, 0, 255, 150, 0, 0, 255, 0, 100, 0, 255],
-  "Vertical barrier-grid composite alternates one-pixel slices from frames in order.",
+  "Horizontal movement interlaces vertical barrier lines in one-pixel slices.",
 );
 
 console.log("Passed: linear composite slice order.");
@@ -46,7 +48,8 @@ const fourFrameComposite = createComposite({
   width: 4,
   height: 1,
   mode: "linear",
-  orientation: "vertical",
+  movement: "horizontal",
+  barrierPattern: "straight",
   slicePx: 1,
 });
 assertPixelsEqual(
@@ -62,7 +65,7 @@ const overlay = createLinearOverlay({
   height: 1,
   frameCount: 3,
   slicePx: 1,
-  orientation: "vertical",
+  movement: "horizontal",
 });
 
 assertPixelsEqual(
@@ -76,12 +79,126 @@ if (overlay.width !== 9 || overlay.height !== 1 || overlay.travelPx !== 3 || ove
 
 console.log("Passed: linear overlay openings and movement allowance.");
 
+function solidImageFrame(width, height, color) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let offset = 0; offset < data.length; offset += 4) {
+    data.set([...color, 255], offset);
+  }
+  return { data };
+}
+
+function modulo(value, divisor) {
+  return ((value % divisor) + divisor) % divisor;
+}
+
+const patternFrameColors = [[12, 34, 56], [210, 180, 90]];
+const patternFrames = patternFrameColors.map((color) => solidImageFrame(4, 4, color));
+const expectedLinearPatterns = {
+  straight: {
+    horizontal: ["0101", "0101", "0101", "0101"],
+    vertical: ["0000", "1111", "0000", "1111"],
+  },
+  sinus: {
+    horizontal: ["1010", "1010", "0101", "0101"],
+    vertical: ["1100", "0011", "1100", "0011"],
+  },
+  chessboard: {
+    horizontal: ["0101", "1010", "0101", "1010"],
+    vertical: ["0101", "1010", "0101", "1010"],
+  },
+  zigzag: {
+    horizontal: ["0101", "1010", "1010", "0101"],
+    vertical: ["0110", "1001", "0110", "1001"],
+  },
+};
+
+for (const [barrierPattern, expectedByMovement] of Object.entries(expectedLinearPatterns)) {
+  for (const [movement, expectedRows] of Object.entries(expectedByMovement)) {
+    const expectedGrid = expectedRows.map((row) => Array.from(row, Number));
+    const expectedComposite = expectedGrid.flatMap((row) => row.flatMap((frameIndex) => [
+      ...patternFrameColors[frameIndex],
+      255,
+    ]));
+    const composite = createComposite({
+      frames: patternFrames,
+      width: 4,
+      height: 4,
+      mode: "linear",
+      movement,
+      barrierPattern,
+      slicePx: 1,
+    });
+    assertPixelsEqual(
+      composite.data,
+      expectedComposite,
+      `${barrierPattern} composite follows ${movement} movement and selected-frame order.`,
+    );
+
+    const overlay = createLinearOverlay({
+      width: 4,
+      height: 4,
+      frameCount: patternFrames.length,
+      slicePx: 1,
+      movement,
+      barrierPattern,
+    });
+    const alignmentOffset = 2;
+    const expectedOverlayWidth = movement === "horizontal" ? 8 : 4;
+    const expectedOverlayHeight = movement === "vertical" ? 8 : 4;
+    if (overlay.width !== expectedOverlayWidth || overlay.height !== expectedOverlayHeight
+      || overlay.travelPx !== 2 || overlay.alignmentOffset !== alignmentOffset) {
+      throw new Error(`${barrierPattern} overlay extends along ${movement} movement and stays centered.`);
+    }
+
+    const expectedAlpha = [];
+    for (let y = 0; y < overlay.height; y += 1) {
+      for (let x = 0; x < overlay.width; x += 1) {
+        const alongCoordinate = movement === "horizontal" ? x : y;
+        const framePosition = modulo(alongCoordinate - alignmentOffset, patternFrames.length);
+        const frameIndex = movement === "horizontal"
+          ? expectedGrid[y][framePosition]
+          : expectedGrid[framePosition][x];
+        expectedAlpha.push(frameIndex === 0 ? 0 : 255);
+      }
+    }
+    const actualAlpha = Array.from({ length: overlay.width * overlay.height }, (_, index) => overlay.data[index * 4 + 3]);
+    assertPixelsEqual(
+      actualAlpha,
+      expectedAlpha,
+      `${barrierPattern} overlay alpha matches its ${movement} composite geometry.`,
+    );
+    for (let offset = 0; offset < overlay.data.length; offset += 4) {
+      if (overlay.data[offset] !== 0 || overlay.data[offset + 1] !== 0 || overlay.data[offset + 2] !== 0) {
+        throw new Error(`${barrierPattern} overlay barriers are black for ${movement} movement.`);
+      }
+    }
+  }
+}
+
+console.log("Passed: straight, sinus, chessboard, and zigzag geometry in both movement directions.");
+
+const selectedOrderColors = [[0, 0, 255], [255, 0, 0], [0, 255, 0]];
+const selectedOrderFrames = selectedOrderColors.map((color) => solidImageFrame(6, 1, color));
+const selectedOrderComposite = createComposite({
+  frames: selectedOrderFrames,
+  width: 6,
+  height: 1,
+  mode: "linear",
+  movement: "horizontal",
+  slicePx: 1,
+});
+assertPixelsEqual(
+  selectedOrderComposite.data,
+  Array.from({ length: 6 }, (_, index) => [...selectedOrderColors[index % selectedOrderColors.length], 255]).flat(),
+  "Linear composites cycle through frames in the supplied selected-frame order.",
+);
+
 const fractionalOverlay = createLinearOverlay({
   width: 4,
   height: 1,
   frameCount: 2,
   slicePx: 1.25,
-  orientation: "vertical",
+  movement: "horizontal",
 });
 if (fractionalOverlay.width !== 10 || fractionalOverlay.alignmentOffset !== 3 || fractionalOverlay.travelPx !== 2.5) {
   throw new Error("Fractional slice widths keep the composite centered within an integer-pixel overlay.");
@@ -101,6 +218,75 @@ if (crop.drawWidth !== 200 || crop.drawHeight !== 100 || crop.offsetX !== -100 |
 }
 
 console.log("Passed: shared freeform crop layout.");
+
+const wideCanvas = getAspectRatioCanvasDimensions({ sourceWidth: 1600, sourceHeight: 800 });
+const tallCanvas = getAspectRatioCanvasDimensions({ sourceWidth: 800, sourceHeight: 1600 });
+if (wideCanvas.width !== 800 || wideCanvas.height !== 400
+  || tallCanvas.width !== 400 || tallCanvas.height !== 800
+  || !Number.isInteger(wideCanvas.width) || !Number.isInteger(wideCanvas.height)
+  || !Number.isInteger(tallCanvas.width) || !Number.isInteger(tallCanvas.height)) {
+  throw new Error("Default canvas dimensions preserve wide and tall source aspect ratios with whole-pixel sizes.");
+}
+
+const wideFrameFit = getContainLayout({
+  sourceWidth: 1600,
+  sourceHeight: 800,
+  targetWidth: wideCanvas.width,
+  targetHeight: wideCanvas.height,
+});
+if (wideFrameFit.drawWidth !== wideCanvas.width || wideFrameFit.drawHeight !== wideCanvas.height
+  || wideFrameFit.offsetX !== 0 || wideFrameFit.offsetY !== 0) {
+  throw new Error("A wide first frame is fully visible at default zoom on its aspect-matched canvas.");
+}
+
+const tallFrameFit = getContainLayout({
+  sourceWidth: 800,
+  sourceHeight: 1600,
+  targetWidth: tallCanvas.width,
+  targetHeight: tallCanvas.height,
+});
+if (tallFrameFit.drawWidth !== tallCanvas.width || tallFrameFit.drawHeight !== tallCanvas.height
+  || tallFrameFit.offsetX !== 0 || tallFrameFit.offsetY !== 0) {
+  throw new Error("A tall first frame is fully visible at default zoom on its aspect-matched canvas.");
+}
+
+const tallFrameOnWideCanvas = getContainLayout({
+  sourceWidth: 400,
+  sourceHeight: 800,
+  targetWidth: wideCanvas.width,
+  targetHeight: wideCanvas.height,
+});
+if (tallFrameOnWideCanvas.drawWidth !== 200 || tallFrameOnWideCanvas.drawHeight !== 400
+  || tallFrameOnWideCanvas.offsetX !== 300 || tallFrameOnWideCanvas.offsetY !== 0) {
+  throw new Error("A tall frame on a wide shared canvas is proportionally fit with transparent side margins.");
+}
+
+const wideFrameOnTallCanvas = getContainLayout({
+  sourceWidth: 800,
+  sourceHeight: 400,
+  targetWidth: tallCanvas.width,
+  targetHeight: tallCanvas.height,
+});
+if (wideFrameOnTallCanvas.drawWidth !== 400 || wideFrameOnTallCanvas.drawHeight !== 200
+  || wideFrameOnTallCanvas.offsetX !== 0 || wideFrameOnTallCanvas.offsetY !== 300) {
+  throw new Error("A wide frame on a tall shared canvas is proportionally fit with transparent top and bottom margins.");
+}
+
+const adjustedTallFrame = getContainLayout({
+  sourceWidth: 400,
+  sourceHeight: 800,
+  targetWidth: wideCanvas.width,
+  targetHeight: wideCanvas.height,
+  zoom: 2,
+  focusX: 0,
+  focusY: 1,
+});
+if (adjustedTallFrame.drawWidth !== 400 || adjustedTallFrame.drawHeight !== 800
+  || adjustedTallFrame.offsetX !== 0 || adjustedTallFrame.offsetY !== -400) {
+  throw new Error("Shared zoom and position remain available for mixed-aspect frames.");
+}
+
+console.log("Passed: aspect-matched defaults and mixed-aspect frame fitting.");
 
 const sectorWidth = (2 * Math.PI) / (2 * 4);
 if (radialFrameIndex(0.01, 2, 4) !== 0 || radialFrameIndex(sectorWidth + 0.01, 2, 4) !== 1) {
@@ -128,7 +314,7 @@ const horizontalComposite = createComposite({
   width: 2,
   height: 2,
   mode: "linear",
-  orientation: "horizontal",
+  movement: "vertical",
   slicePx: 1,
 });
 assertPixelsEqual(

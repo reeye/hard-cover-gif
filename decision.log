@@ -1,0 +1,17 @@
+#19 | 2026-12-10 19:58 +01:00 | Treat #19 as the umbrella map and deliver its concrete behaviors through child tickets #20–#26; keep this PR focused on cross-ticket documentation and execution decisions.
+#19 | 2026-12-10 19:58 +01:00 | Create each ticket branch from origin/main at 788f257 before integration; merge reviewed PRs sequentially to manage shared-file conflicts.
+#26 | 2026-12-10 20:06 +01:00 | Evaluate A4 fit against the full 210 × 297 mm sheet in either orientation; printer margins are intentionally excluded.
+#26 | 2026-12-10 20:06 +01:00 | Calculate fit from each generated PNG's pixel dimensions and shared embedded pixels-per-meter metadata so warnings follow actual output geometry; accept slight rounding from integer pHYs resolution.
+#24 | 2026-12-10 20:07 +01:00 | Set the shared canvas from the first valid selection with a preferred 800 px long side and whole dimensions bounded to 256–1600 px; clamp extreme aspect ratios to the nearest feasible canvas ratio.
+#24 | 2026-12-10 20:07 +01:00 | Fit source frames proportionally with transparent margins while retaining cover-cropped thumbnails and the square canvas constraint for radial mode.
+#20 | 2026-12-10 20:13 +01:00 | Default to horizontal movement to preserve the earlier vertical-barrier default; movement direction describes travel and barriers remain perpendicular.
+#20 | 2026-12-10 20:13 +01:00 | Define sinus and zigzag as one wave over the perpendicular axis with half-cycle displacement; use square chessboard cells and advance phase by one slice per perpendicular cell.
+#21 | 2026-12-10 20:13 +01:00 | Keep the generated overlay stationary and remove autonomous and keyboard movement; pointer/touch dragging is the only motion control, with browser behavior covered by a manual checklist because no browser harness exists.
+#23 | 2026-12-10 20:13 +01:00 | Snap mm/px slice inputs to the nearest whole pixel before raster generation, reject values that round below one pixel, and display actual pixel and millimeter sizes.
+#23 | 2026-12-10 20:13 +01:00 | Use the nearest integral 1.5× movement-axis overlay dimension, split extra pixels as evenly as possible (an odd remainder goes to the far end), and keep the perpendicular dimension unchanged.
+#23 | 2026-12-10 20:22 +01:00 | Reject settings when one full selected-frame cycle exceeds the centered margin of the fixed 1.5× overlay, keeping the composite covered throughout the allowed drag range.
+#25 | 2026-12-10 20:13 +01:00 | Use light neutral #f5f6f7 surfaces, dark #202a34 text, and muted blue-gray #4b657d accent; preserve serif identity and remove ornamental elements.
+#25 | 2026-12-10 20:13 +01:00 | Retain privacy and print instructions, status feedback, keyboard focus visibility, readable contrast, and reduced-motion behavior while simplifying static and dynamic copy.
+#22 | 2026-12-10 20:25 +01:00 | Retain 8–128 radial cycles (48 default) as density, with radial band count equal to selected-frame count × cycles.
+#22 | 2026-12-10 20:25 +01:00 | Offset frame-order phase between concentric rings so rotation reveals successive frames; use the same phase for composite and overlay.
+#22 | 2026-12-10 20:25 +01:00 | Size radial overlays as the minimum centered disk that covers composite corners through a full turn, independent of linear 1.5× sizing.
