@@ -8,7 +8,12 @@ import {
   getRadialGeometry,
   radialFrameIndex,
 } from "../site/js/core.mjs";
-import { addPngResolution, getPixelsPerMeter } from "../site/js/png.mjs";
+import {
+  addPngResolution,
+  fitsOnA4,
+  getPixelsPerMeter,
+  getPrintDimensions,
+} from "../site/js/png.mjs";
 import { decodeGif } from "../site/js/gif.mjs";
 
 function assertPixelsEqual(actual, expected, message) {
@@ -16,6 +21,43 @@ function assertPixelsEqual(actual, expected, message) {
   if (actualPixels.length !== expected.length || actualPixels.some((value, index) => value !== expected[index])) {
     throw new Error(`${message}\nExpected: ${expected}\nReceived: ${actualPixels}`);
   }
+}
+
+function assertBytesEqual(actual, expected, message) {
+  if (actual.length !== expected.length || actual.some((value, index) => value !== expected[index])) {
+    throw new Error(message);
+  }
+}
+
+function readPngChunks(bytes) {
+  const chunks = [];
+  for (let offset = 8; offset < bytes.length;) {
+    if (offset + 12 > bytes.length) {
+      throw new Error("PNG contains an incomplete chunk in the test fixture.");
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset + offset, bytes.length - offset);
+    const length = view.getUint32(0);
+    const chunkEnd = offset + 12 + length;
+    if (chunkEnd > bytes.length) {
+      throw new Error("PNG contains an incomplete chunk in the test fixture.");
+    }
+    chunks.push({
+      type: String.fromCharCode(...bytes.subarray(offset + 4, offset + 8)),
+      data: bytes.slice(offset + 8, offset + 8 + length),
+      bytes: bytes.slice(offset, chunkEnd),
+    });
+    offset = chunkEnd;
+  }
+  return chunks;
+}
+
+function getPngDimensions(chunks) {
+  const header = chunks.find(({ type }) => type === "IHDR");
+  if (!header || header.data.length !== 13) {
+    throw new Error("PNG is missing a valid image header in the test fixture.");
+  }
+  const dimensions = new DataView(header.data.buffer, header.data.byteOffset, header.data.byteLength);
+  return { width: dimensions.getUint32(0), height: dimensions.getUint32(4) };
 }
 
 const frame = (...colors) => ({
@@ -324,24 +366,54 @@ const tinyPng = Uint8Array.from(
   (byte) => Number.parseInt(byte, 16),
 );
 const sizedPng = addPngResolution(tinyPng, getPixelsPerMeter(1000, 100));
-const pngChunks = [];
-for (let offset = 8; offset < sizedPng.length;) {
-  const view = new DataView(sizedPng.buffer, sizedPng.byteOffset + offset);
-  const length = view.getUint32(0);
-  const type = String.fromCharCode(...sizedPng.subarray(offset + 4, offset + 8));
-  pngChunks.push({ type, offset, length });
-  offset += 12 + length;
-}
-const physicalScale = pngChunks.find((chunk) => chunk.type === "pHYs");
-if (!physicalScale || pngChunks[1]?.type !== "pHYs") {
+const originalPngChunks = readPngChunks(tinyPng);
+const pngChunks = readPngChunks(sizedPng);
+const physicalScaleChunks = pngChunks.filter(({ type }) => type === "pHYs");
+if (physicalScaleChunks.length !== 1 || pngChunks[1]?.type !== "pHYs") {
   throw new Error("PNG export includes physical resolution metadata immediately after its header.");
 }
-const density = new DataView(sizedPng.buffer, sizedPng.byteOffset + physicalScale.offset + 8);
+const density = new DataView(
+  physicalScaleChunks[0].data.buffer,
+  physicalScaleChunks[0].data.byteOffset,
+  physicalScaleChunks[0].data.byteLength,
+);
 if (density.getUint32(0) !== 10_000 || density.getUint32(4) !== 10_000 || density.getUint8(8) !== 1) {
   throw new Error("PNG physical resolution preserves the selected print width in millimeters.");
 }
 
-console.log("Passed: PNG print-width metadata.");
+const originalPngDimensions = getPngDimensions(originalPngChunks);
+const sizedPngDimensions = getPngDimensions(pngChunks);
+if (originalPngDimensions.width !== sizedPngDimensions.width
+  || originalPngDimensions.height !== sizedPngDimensions.height) {
+  throw new Error("Adding print-size metadata preserves the PNG's generated pixel dimensions.");
+}
+const originalImageChunks = originalPngChunks.filter(({ type }) => type !== "pHYs");
+const sizedImageChunks = pngChunks.filter(({ type }) => type !== "pHYs");
+if (originalImageChunks.length !== sizedImageChunks.length) {
+  throw new Error("Adding print-size metadata preserves the original PNG chunks.");
+}
+originalImageChunks.forEach((chunk, index) => {
+  assertBytesEqual(sizedImageChunks[index].bytes, chunk.bytes, `PNG ${chunk.type} chunk stays unchanged when adding print-size metadata.`);
+});
+
+console.log("Passed: PNG print metadata without changing pixels.");
+
+const printPixelsPerMeter = getPixelsPerMeter(800, 100);
+const compositePrintSize = getPrintDimensions(800, 600, printPixelsPerMeter);
+const overlayPrintSize = getPrintDimensions(1200, 600, printPixelsPerMeter);
+if (printPixelsPerMeter !== 8000
+  || compositePrintSize.widthMm !== 100 || compositePrintSize.heightMm !== 75
+  || overlayPrintSize.widthMm !== 150 || overlayPrintSize.heightMm !== 75) {
+  throw new Error("Print dimensions use the same physical pixel scale for the composite and overlay.");
+}
+
+if (!fitsOnA4(210, 297) || !fitsOnA4(297, 210)
+  || !fitsOnA4(280, 200) || !fitsOnA4(200, 280)
+  || fitsOnA4(210.01, 297) || fitsOnA4(297.01, 210)) {
+  throw new Error("A4 fit checks include exact portrait/landscape boundaries and reject overflow in both orientations.");
+}
+
+console.log("Passed: print-size calculations and A4 fit boundary.");
 
 const twoFrameGif = Uint8Array.from([
   0x47, 0x49, 0x46, 0x38, 0x39, 0x61,

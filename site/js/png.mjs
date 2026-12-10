@@ -1,10 +1,32 @@
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+const A4_SHORT_SIDE_MM = 210;
+const A4_LONG_SIDE_MM = 297;
 
 export function getPixelsPerMeter(pixelWidth, printWidthMm) {
   if (!Number.isFinite(pixelWidth) || pixelWidth <= 0 || !Number.isFinite(printWidthMm) || printWidthMm <= 0) {
     throw new RangeError("Image width and intended print width must be positive numbers.");
   }
   return Math.round((pixelWidth * 1000) / printWidthMm);
+}
+
+export function getPrintDimensions(pixelWidth, pixelHeight, pixelsPerMeter) {
+  if (!Number.isInteger(pixelWidth) || pixelWidth < 1
+    || !Number.isInteger(pixelHeight) || pixelHeight < 1
+    || !Number.isInteger(pixelsPerMeter) || pixelsPerMeter < 1) {
+    throw new RangeError("Image dimensions and print resolution must be positive whole numbers.");
+  }
+  return {
+    widthMm: (pixelWidth * 1000) / pixelsPerMeter,
+    heightMm: (pixelHeight * 1000) / pixelsPerMeter,
+  };
+}
+
+export function fitsOnA4(widthMm, heightMm) {
+  if (![widthMm, heightMm].every((value) => Number.isFinite(value) && value > 0)) {
+    throw new RangeError("Print dimensions must be positive numbers.");
+  }
+  return (widthMm <= A4_SHORT_SIDE_MM && heightMm <= A4_LONG_SIDE_MM)
+    || (widthMm <= A4_LONG_SIDE_MM && heightMm <= A4_SHORT_SIDE_MM);
 }
 
 export function addPngResolution(input, pixelsPerMeter) {
