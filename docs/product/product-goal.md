@@ -18,7 +18,7 @@ Users can preview the barrier-grid effect in a browser and download two PNG imag
 - Still-image inputs support PNG, JPEG, and WebP.
 - Users can reorder the selected frames before generating the output; GIF frames begin in their original order.
 - Users can freely choose the crop aspect ratio and crop/position the selected frames on a shared output canvas; the same crop and position apply to every selected frame.
-- After generation, the preview moves the virtual overlay once, then stops; users can drag it continuously for further inspection. Straight-line patterns move along their movement axis; circular mode makes one full rotation and can then be dragged around the center.
+- As soon as at least two valid frames are selected, show a static interlaced composite preview without the barrier overlay. After generation, the overlay stays at its initial position and moves only when users drag it; support mouse and touch. Straight-line patterns move along their movement axis, while circular mode rotates around the fixed center.
 - Users can download two PNG images: the composite image and a barrier-grid overlay that extends beyond it in the direction of movement.
 - Users can set the composite image's intended print width in millimeters; the editable default is 100 mm. The overlay is generated at the same physical scale.
 - For straight-line patterns, users can adjust slice width in millimeters or pixels, with a default value. With _n_ frames, each transparent opening is one slice wide and each opaque barrier is (_n_ − 1) slices wide.
@@ -60,7 +60,8 @@ Users can preview the barrier-grid effect in a browser and download two PNG imag
 | 2026-12-08 | Users can set a physical print width, with both outputs kept at the same scale. | User clarification |
 | 2026-12-08 | Print width is set in millimeters; slice width accepts millimeters or pixels. | User clarification |
 | 2026-12-08 | Source images remain on the user's device and are processed in the browser. | User clarification |
-| 2026-12-08 | The preview makes one automatic pass, then users can drag the overlay to inspect the result. | User clarification |
+| 2026-12-08 | The preview makes one automatic pass, then users can drag the overlay to inspect the result. | User clarification (superseded by #21) |
+| 2026-12-10 | Show a still interlaced composite as soon as at least two valid frames are selected; after generation, keep the overlay stationary until it is dragged (including touch). | Follow-up #19 / #21 |
 | 2026-12-08 | Overlay dragging is constrained to its movement axis. | User clarification |
 | 2026-12-08 | Overlay dragging is continuous and does not snap to frame positions. | User clarification |
 | 2026-12-08 | Print width has an editable default of 100 mm. | User clarification |
@@ -71,7 +72,7 @@ Users can preview the barrier-grid effect in a browser and download two PNG imag
 | 2026-12-08 | The circular pattern with fixed-center rotation is included in the MVP. | User clarification |
 | 2026-12-08 | Circular mode uses a radial spoke/sector pattern rotating around the center. | User clarification |
 | 2026-12-08 | Circular mode shares the same inputs and downloads, uses a square composite, and has an overlay extending beyond all sides. | User clarification |
-| 2026-12-08 | Circular preview rotates once, then allows continuous user dragging around the center. | User clarification |
+| 2026-12-08 | Circular preview rotates once, then allows continuous user dragging around the center. | User clarification (superseded by #21) |
 | 2026-12-08 | Circular mode uses equal-angle radial sectors in selected-frame order, with density controlled by 8–128 radial cycles (default 48); linear slice width does not apply. | MVP decision #14 |
 | 2026-12-08 | Printing instructions and desktop/mobile workflow support are included. | User clarification |
 
@@ -106,3 +107,4 @@ Users can preview the barrier-grid effect in a browser and download two PNG imag
 | 2026-12-08 | Added an editable default print width of 100 mm. | User clarification |
 | 2026-12-08 | Set vertical as the default orientation, added PNG/JPEG/WebP still inputs, and specified freeform shared cropping. | User clarification |
 | 2026-12-08 | Specified black opaque barriers and transparent openings without a color picker. | User clarification |
+| 2026-12-10 | Added a static interlaced preview on frame selection and replaced automatic overlay motion with drag-only inspection. | Follow-up #19 / #21 |

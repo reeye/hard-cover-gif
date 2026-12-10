@@ -46,8 +46,11 @@ const elements = {
   generateMessage: document.querySelector("#generate-message"),
   generateButton: document.querySelector("#generate-button"),
   results: document.querySelector("#results"),
+  previewTitle: document.querySelector("#preview-title"),
   previewCanvas: document.querySelector("#preview-canvas"),
-  replayButton: document.querySelector("#replay-button"),
+  previewPlaceholder: document.querySelector("#preview-placeholder"),
+  previewHint: document.querySelector("#preview-hint"),
+  generatedDetails: document.querySelector("#generated-details"),
   outputSummary: document.querySelector("#output-summary"),
   downloadComposite: document.querySelector("#download-composite"),
   downloadOverlay: document.querySelector("#download-overlay"),
@@ -59,10 +62,10 @@ const state = {
   frames: [],
   selectedIds: [],
   nextFrameId: 1,
+  compositePreview: null,
   generated: null,
   generating: false,
   generateError: "",
-  animationFrame: 0,
   gifSourceCanvas: null,
   linearAspectRatio: 0.75,
   previousMode: "linear",
@@ -298,6 +301,54 @@ function getCropSettings() {
   };
 }
 
+function getGenerationSettings(frameCount) {
+  if (frameCount < 2 || frameCount > 4) {
+    throw new RangeError("Choose between two and four source frames.");
+  }
+
+  const dimensions = getOutputDimensions();
+  const printWidthMm = Number(elements.printWidth.value);
+  if (!Number.isFinite(printWidthMm) || printWidthMm < 25 || printWidthMm > 300) {
+    throw new RangeError("Set the intended print width between 25 and 300 mm.");
+  }
+
+  const mode = elements.patternMode.value;
+  const orientation = elements.orientation.value;
+  let slicePx = 0;
+  let sliceWidth = 0;
+  let radialCycles = 48;
+  if (mode === "linear") {
+    sliceWidth = Number(elements.sliceWidth.value);
+    if (!Number.isFinite(sliceWidth) || sliceWidth <= 0 || sliceWidth > 20) {
+      throw new RangeError("Set the slice width to a value greater than zero and no more than 20.");
+    }
+    slicePx = elements.sliceUnit.value === "mm"
+      ? sliceWidth * dimensions.width / printWidthMm
+      : sliceWidth;
+    if (slicePx < 1) {
+      throw new RangeError("This slice is smaller than one output pixel. Increase its width or choose a larger canvas.");
+    }
+  } else if (mode === "radial") {
+    radialCycles = Number(elements.radialCycles.value);
+    if (!Number.isInteger(radialCycles) || radialCycles < 8 || radialCycles > 128) {
+      throw new RangeError("Choose between 8 and 128 radial cycles.");
+    }
+  } else {
+    throw new RangeError("Choose a supported barrier pattern.");
+  }
+
+  return {
+    dimensions,
+    printWidthMm,
+    mode,
+    orientation,
+    slicePx,
+    sliceWidth,
+    sliceUnit: elements.sliceUnit.value,
+    radialCycles,
+  };
+}
+
 function renderCropPreview() {
   const frame = selectedFrames()[0];
   const context = elements.cropPreview.getContext("2d");
@@ -422,12 +473,13 @@ function updateGenerateButton() {
 }
 
 function invalidateGenerated() {
-  stopAnimation();
   state.drag = null;
   state.generated = null;
+  state.compositePreview = null;
   state.generateError = "";
-  elements.results.hidden = true;
+  elements.generatedDetails.hidden = true;
   setMessage(elements.downloadMessage, "");
+  renderCompositePreview();
   updateGenerateButton();
 }
 
@@ -479,6 +531,86 @@ function createImageCanvas(imageData, width, height) {
   return canvas;
 }
 
+function getCompositePreviewKey(frames, settings) {
+  return JSON.stringify({
+    frameIds: frames.map((frame) => frame.id),
+    dimensions: settings.dimensions,
+    mode: settings.mode,
+    orientation: settings.orientation,
+    slicePx: settings.slicePx,
+    radialCycles: settings.radialCycles,
+    crop: getCropSettings(),
+  });
+}
+
+function createCompositePreview(frames, settings) {
+  const { width, height } = settings.dimensions;
+  const crop = getCropSettings();
+  const preparedFrames = [];
+  for (const frame of frames) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    drawCroppedFrame(frame, canvas.getContext("2d"), width, height, crop);
+    const image = canvas.getContext("2d").getImageData(0, 0, width, height);
+    preparedFrames.push({ data: image.data });
+  }
+
+  const compositePixels = createComposite({
+    frames: preparedFrames,
+    width,
+    height,
+    mode: settings.mode,
+    orientation: settings.orientation,
+    slicePx: settings.slicePx,
+    radialCycles: settings.radialCycles,
+  });
+  return createImageCanvas(compositePixels.data, width, height);
+}
+
+function renderCompositePreview() {
+  const frames = selectedFrames();
+  const hasValidSelection = frames.length >= 2 && frames.length <= 4;
+  elements.results.hidden = !hasValidSelection;
+  elements.generatedDetails.hidden = true;
+  elements.previewCanvas.classList.remove("is-draggable");
+  elements.previewCanvas.hidden = true;
+  elements.previewHint.hidden = true;
+  elements.previewTitle.textContent = "Composite preview";
+  elements.previewCanvas.setAttribute(
+    "aria-label",
+    "Static interlaced composite preview using the selected frames. No barrier overlay is shown.",
+  );
+
+  if (!hasValidSelection) {
+    state.compositePreview = null;
+    elements.previewCanvas.width = 0;
+    elements.previewCanvas.height = 0;
+    elements.previewPlaceholder.textContent = "Select at least two frames to see the interlaced composite preview.";
+    elements.previewPlaceholder.hidden = false;
+    return;
+  }
+
+  try {
+    const settings = getGenerationSettings(frames.length);
+    const key = getCompositePreviewKey(frames, settings);
+    const compositeCanvas = createCompositePreview(frames, settings);
+    state.compositePreview = { canvas: compositeCanvas, key, settings };
+    elements.previewCanvas.width = settings.dimensions.width;
+    elements.previewCanvas.height = settings.dimensions.height;
+    elements.previewCanvas.getContext("2d").drawImage(compositeCanvas, 0, 0);
+    elements.previewCanvas.hidden = false;
+    elements.previewPlaceholder.hidden = true;
+    elements.previewHint.textContent = "Interlaced composite · no overlay";
+    elements.previewHint.hidden = false;
+  } catch (error) {
+    state.compositePreview = null;
+    state.generateError = error.message || "Could not make the composite preview. Check your settings and try again.";
+    elements.previewPlaceholder.textContent = `Preview unavailable: ${state.generateError}`;
+    elements.previewPlaceholder.hidden = false;
+  }
+}
+
 async function generateAnimation() {
   if (state.generating) {
     return;
@@ -488,36 +620,8 @@ async function generateAnimation() {
   setMessage(elements.downloadMessage, "");
   try {
     const frames = selectedFrames();
-    if (frames.length < 2 || frames.length > 4) {
-      throw new RangeError("Choose between two and four source frames.");
-    }
-    const dimensions = getOutputDimensions();
-    const printWidthMm = Number(elements.printWidth.value);
-    if (!Number.isFinite(printWidthMm) || printWidthMm < 25 || printWidthMm > 300) {
-      throw new RangeError("Set the intended print width between 25 and 300 mm.");
-    }
-    const mode = elements.patternMode.value;
-    const orientation = elements.orientation.value;
-    let slicePx = 0;
-    let sliceWidth = 0;
-    let radialCycles = 48;
-    if (mode === "linear") {
-      sliceWidth = Number(elements.sliceWidth.value);
-      if (!Number.isFinite(sliceWidth) || sliceWidth <= 0 || sliceWidth > 20) {
-        throw new RangeError("Set the slice width to a value greater than zero and no more than 20.");
-      }
-      slicePx = elements.sliceUnit.value === "mm"
-        ? sliceWidth * dimensions.width / printWidthMm
-        : sliceWidth;
-      if (slicePx < 1) {
-        throw new RangeError("This slice is smaller than one output pixel. Increase its width or choose a larger canvas.");
-      }
-    } else {
-      radialCycles = Number(elements.radialCycles.value);
-      if (!Number.isInteger(radialCycles) || radialCycles < 8 || radialCycles > 128) {
-        throw new RangeError("Choose between 8 and 128 radial cycles.");
-      }
-    }
+    const settings = getGenerationSettings(frames.length);
+    const { dimensions, printWidthMm, mode, orientation, slicePx, sliceWidth, sliceUnit, radialCycles } = settings;
 
     if (mode === "linear") {
       const alignmentOffset = Math.ceil(frames.length * slicePx);
@@ -528,27 +632,10 @@ async function generateAnimation() {
       }
     }
 
-    const crop = getCropSettings();
-    const preparedFrames = [];
-    for (const frame of frames) {
-      const canvas = document.createElement("canvas");
-      canvas.width = dimensions.width;
-      canvas.height = dimensions.height;
-      drawCroppedFrame(frame, canvas.getContext("2d"), dimensions.width, dimensions.height, crop);
-      const image = canvas.getContext("2d").getImageData(0, 0, dimensions.width, dimensions.height);
-      preparedFrames.push({ data: image.data });
-    }
-
-    const compositePixels = createComposite({
-      frames: preparedFrames,
-      width: dimensions.width,
-      height: dimensions.height,
-      mode: mode === "radial" ? "radial" : "linear",
-      orientation,
-      slicePx,
-      radialCycles,
-    });
-    const compositeCanvas = createImageCanvas(compositePixels.data, dimensions.width, dimensions.height);
+    const compositeKey = getCompositePreviewKey(frames, settings);
+    const compositeCanvas = state.compositePreview?.key === compositeKey
+      ? state.compositePreview.canvas
+      : createCompositePreview(frames, settings);
 
     let overlayPixels;
     let travelPx = 0;
@@ -576,7 +663,7 @@ async function generateAnimation() {
       pixelsPerMeter,
       slicePx,
       sliceWidth,
-      sliceUnit: elements.sliceUnit.value,
+      sliceUnit,
       radialCycles,
       travelPx,
       alignmentOffset: overlayPixels.alignmentOffset,
@@ -595,14 +682,18 @@ async function generateAnimation() {
     elements.printWidthInstructions.textContent = `${formatNumber(printWidthMm)} mm`;
     renderOutputSummary(frames.length);
     elements.results.hidden = false;
+    elements.generatedDetails.hidden = false;
+    elements.previewTitle.textContent = "Inspect the barrier-grid effect";
+    elements.previewCanvas.setAttribute(
+      "aria-label",
+      "Barrier-grid effect preview. Drag the overlay across the composite to inspect it.",
+    );
+    elements.previewCanvas.classList.add("is-draggable");
+    elements.previewCanvas.hidden = false;
+    elements.previewHint.textContent = "Drag the overlay to explore";
+    elements.previewHint.hidden = false;
     renderPreview();
-    if (prefersReducedMotion()) {
-      setMessage(elements.downloadMessage, "Preview ready. Reduced motion is on; drag or use the arrow keys to explore.", "success");
-    } else {
-      startAnimation();
-      setMessage(elements.downloadMessage, "Preview ready. The overlay makes one pass, then stops.", "success");
-    }
-    updateGenerateButton();
+    setMessage(elements.downloadMessage, "Preview ready. The overlay is stationary; drag it with a mouse or touch to explore.", "success");
     elements.results.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   } catch (error) {
     state.generateError = error.message || "Could not make the animation. Check your settings and try again.";
@@ -654,44 +745,6 @@ function renderPreview() {
   }
 }
 
-function startAnimation() {
-  if (!state.generated) {
-    return;
-  }
-  stopAnimation();
-  const output = state.generated;
-  const duration = output.mode === "radial" ? 3600 : 1800;
-  const start = performance.now();
-  if (output.mode === "radial") {
-    output.rotation = 0;
-  } else {
-    output.translation = output.translationStart;
-  }
-  const animate = (now) => {
-    const progress = Math.min(1, (now - start) / duration);
-    if (output.mode === "radial") {
-      output.rotation = progress * Math.PI * 2;
-    } else {
-      output.translation = output.translationStart + (output.translationEnd - output.translationStart) * progress;
-    }
-    renderPreview();
-    if (progress < 1) {
-      state.animationFrame = requestAnimationFrame(animate);
-    } else {
-      state.animationFrame = 0;
-      setMessage(elements.downloadMessage, "The pass is complete. Drag or use the arrow keys to explore.", "success");
-    }
-  };
-  state.animationFrame = requestAnimationFrame(animate);
-}
-
-function stopAnimation() {
-  if (state.animationFrame) {
-    cancelAnimationFrame(state.animationFrame);
-    state.animationFrame = 0;
-  }
-}
-
 function pointerPosition(event) {
   const bounds = elements.previewCanvas.getBoundingClientRect();
   return {
@@ -705,7 +758,6 @@ function startDrag(event) {
     return;
   }
   event.preventDefault();
-  stopAnimation();
   const point = pointerPosition(event);
   const output = state.generated;
   state.drag = output.mode === "radial"
@@ -745,34 +797,6 @@ function moveDrag(event) {
 
 function endDrag() {
   state.drag = null;
-}
-
-function handlePreviewKey(event) {
-  if (!state.generated) {
-    return;
-  }
-  const directions = {
-    ArrowLeft: [-1, 0],
-    ArrowRight: [1, 0],
-    ArrowUp: [0, -1],
-    ArrowDown: [0, 1],
-  };
-  const direction = directions[event.key];
-  if (!direction) {
-    return;
-  }
-  event.preventDefault();
-  stopAnimation();
-  const amount = event.shiftKey ? 5 : 1;
-  const output = state.generated;
-  if (output.mode === "radial") {
-    output.rotation += (direction[0] + direction[1]) * amount * Math.PI / 180;
-  } else if (output.orientation === "vertical") {
-    output.translation = Math.min(output.translationEnd, Math.max(output.translationStart, output.translation + direction[0] * amount));
-  } else {
-    output.translation = Math.min(output.translationEnd, Math.max(output.translationStart, output.translation + direction[1] * amount));
-  }
-  renderPreview();
 }
 
 async function downloadPng(canvas, fileName) {
@@ -885,12 +909,10 @@ elements.sliceUnit.addEventListener("change", () => {
 });
 
 elements.generateButton.addEventListener("click", generateAnimation);
-elements.replayButton.addEventListener("click", startAnimation);
 elements.previewCanvas.addEventListener("pointerdown", startDrag);
 elements.previewCanvas.addEventListener("pointermove", moveDrag);
 elements.previewCanvas.addEventListener("pointerup", endDrag);
 elements.previewCanvas.addEventListener("pointercancel", endDrag);
-elements.previewCanvas.addEventListener("keydown", handlePreviewKey);
 elements.downloadComposite.addEventListener("click", () => {
   if (state.generated) downloadPng(state.generated.compositeCanvas, "hard-cover-composite.png");
 });
@@ -901,3 +923,4 @@ elements.downloadOverlay.addEventListener("click", () => {
 updateModeControls();
 renderFrameList();
 renderCropPreview();
+renderCompositePreview();

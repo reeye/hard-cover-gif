@@ -39,6 +39,24 @@ assertPixelsEqual(
 
 console.log("Passed: linear composite slice order.");
 
+const blue = frame([0, 0, 255], [0, 0, 255], [0, 0, 255], [0, 0, 255]);
+const yellow = frame([255, 255, 0], [255, 255, 0], [255, 255, 0], [255, 255, 0]);
+const fourFrameComposite = createComposite({
+  frames: [first, second, blue, yellow],
+  width: 4,
+  height: 1,
+  mode: "linear",
+  orientation: "vertical",
+  slicePx: 1,
+});
+assertPixelsEqual(
+  fourFrameComposite.data,
+  [255, 0, 0, 255, 0, 200, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255],
+  "Static composite interlaces all four selected source frames in order.",
+);
+
+console.log("Passed: composite includes every selected frame.");
+
 const overlay = createLinearOverlay({
   width: 3,
   height: 1,
