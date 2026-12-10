@@ -1,5 +1,29 @@
 const LINEAR_BARRIER_PATTERNS = ["straight", "sinus", "chessboard", "zigzag"];
 
+export function createCompositeCacheKey({
+  frameIds,
+  dimensions,
+  mode,
+  movement,
+  barrierPattern,
+  radialGeometry,
+  slicePx,
+  radialCycles,
+  crop,
+}) {
+  return JSON.stringify({
+    frameIds,
+    dimensions,
+    mode,
+    movement,
+    barrierPattern,
+    radialGeometry,
+    slicePx,
+    radialCycles,
+    crop,
+  });
+}
+
 export function createComposite({
   frames,
   width,

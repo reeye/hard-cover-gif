@@ -63,7 +63,8 @@ This table preserves the decision history; later entries update earlier details 
 | 2026-12-08 | Users can set a physical print width, with both outputs kept at the same scale. | User clarification |
 | 2026-12-08 | Print width is set in millimeters; slice width accepts millimeters or pixels. | User clarification |
 | 2026-12-08 | Source images remain on the user's device and are processed in the browser. | User clarification |
-| 2026-12-08 | The preview makes one automatic pass, then users can drag the overlay to inspect the result. | User clarification |
+| 2026-12-08 | The preview makes one automatic pass, then users can drag the overlay to inspect the result. | User clarification (superseded by #21) |
+| 2026-12-10 | Show a still interlaced composite as soon as at least two valid frames are selected; after generation, keep the overlay stationary until it is dragged (including touch). | Follow-up #19 / #21 |
 | 2026-12-08 | Overlay dragging is constrained to its movement axis. | User clarification |
 | 2026-12-08 | Overlay dragging is continuous and does not snap to frame positions. | User clarification |
 | 2026-12-08 | Print width has an editable default of 100 mm. | User clarification |
@@ -72,10 +73,10 @@ This table preserves the decision history; later entries update earlier details 
 | 2026-12-08 | Crop aspect ratio is freeform and shared across selected frames. | User clarification |
 | 2026-12-08 | Barrier lines are black, with transparent openings and no color control. | User clarification |
 | 2026-12-08 | The circular pattern with fixed-center rotation is included in the MVP. | User clarification |
-| 2026-12-08 | Circular mode uses a radial spoke/sector pattern rotating around the center. | User clarification; superseded by next-iteration issue #19 |
-| 2026-12-08 | Circular mode shares the same inputs and downloads, uses a square composite, and has an overlay extending beyond all sides. | User clarification; superseded by next-iteration issue #19 |
-| 2026-12-08 | Circular preview rotates once, then allows continuous user dragging around the center. | User clarification; terminology updated by next-iteration issue #19 |
-| 2026-12-08 | Circular mode uses equal-angle radial sectors in selected-frame order, with density controlled by 8–128 radial cycles (default 48); linear slice width does not apply. | MVP decision #14; geometry superseded by next-iteration issue #19 and issue #22 |
+| 2026-12-08 | Circular mode uses a radial spoke/sector pattern rotating around the center. | User clarification; radial geometry superseded by #22 |
+| 2026-12-08 | Circular mode shares the same inputs and downloads, uses a square composite, and has an overlay extending beyond all sides. | User clarification; refined by #19/#22 |
+| 2026-12-08 | Circular preview rotates once, then allows continuous user dragging around the center. | User clarification (superseded by #21) |
+| 2026-12-08 | Circular mode uses equal-angle radial sectors in selected-frame order, with density controlled by 8–128 radial cycles (default 48); linear slice width does not apply. | MVP decision #14; geometry superseded by #19/#22 |
 | 2026-12-08 | Printing instructions and desktop/mobile workflow support are included. | User clarification |
 | 2026-12-10 | Keep the app static on GitHub Pages and process source images in the browser without uploading them to a server. | #19 |
 | 2026-12-10 | Use a neutral minimalist interface with light neutral surfaces, dark text, one muted blue-gray accent, retained serif headings, no decorative oval art, and concise task-focused copy. | #19 |

@@ -1,5 +1,6 @@
 import {
   createComposite,
+  createCompositeCacheKey,
   createLinearOverlay,
   createRadialOverlay,
   getAspectRatioCanvasDimensions,
@@ -100,10 +101,29 @@ const result = createComposite({
 assertPixelsEqual(
   result.data,
   [255, 0, 0, 255, 0, 200, 0, 255, 150, 0, 0, 255, 0, 100, 0, 255],
-  "Vertical barrier-grid composite alternates one-pixel slices from frames in order.",
+  "Horizontal movement interlaces vertical barrier lines in one-pixel slices.",
 );
 
 console.log("Passed: linear composite slice order.");
+
+const blue = frame([0, 0, 255], [0, 0, 255], [0, 0, 255], [0, 0, 255]);
+const yellow = frame([255, 255, 0], [255, 255, 0], [255, 255, 0], [255, 255, 0]);
+const fourFrameComposite = createComposite({
+  frames: [first, second, blue, yellow],
+  width: 4,
+  height: 1,
+  mode: "linear",
+  movement: "horizontal",
+  barrierPattern: "straight",
+  slicePx: 1,
+});
+assertPixelsEqual(
+  fourFrameComposite.data,
+  [255, 0, 0, 255, 0, 200, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255],
+  "Static composite interlaces all four selected source frames in order.",
+);
+
+console.log("Passed: composite includes every selected frame.");
 
 const overlay = createLinearOverlay({
   width: 12,
@@ -482,6 +502,24 @@ for (const geometry of ["spiral", "multiple-rings"]) {
     }
   }
 }
+
+const radialPreviewKey = {
+  frameIds: ["frame-1", "frame-2"],
+  dimensions: { width: 800, height: 800 },
+  mode: "radial",
+  movement: "radial",
+  barrierPattern: "spiral",
+  radialGeometry: "spiral",
+  slicePx: 0,
+  radialCycles: 48,
+  crop: { zoom: 1, focusX: 0.5, focusY: 0.5 },
+};
+const spiralPreviewKey = createCompositeCacheKey(radialPreviewKey);
+const ringsPreviewKey = createCompositeCacheKey({ ...radialPreviewKey, radialGeometry: "multiple-rings" });
+if (spiralPreviewKey === ringsPreviewKey) {
+  throw new Error("Static composite cache keys distinguish Spiral from Multiple rings.");
+}
+console.log("Passed: radial geometry participates in the static preview cache key.");
 
 const radialGeometries = ["spiral", "multiple-rings"];
 if (getRadialGeometry({ side: 8, frameCount: 2, radialCycles: 2 }).geometry !== "spiral"
