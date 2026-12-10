@@ -2,6 +2,7 @@ import {
   createComposite,
   createLinearOverlay,
   createRadialOverlay,
+  getLinearGeometry,
   getCoverLayout,
 } from "./core.mjs";
 import { decodeGif } from "./gif.mjs";
@@ -34,6 +35,8 @@ const elements = {
   cropFocusYValue: document.querySelector("#focus-y-value"),
   squareNote: document.querySelector("#square-note"),
   movement: document.querySelector("#movement"),
+  barrierPatternField: document.querySelector("#barrier-pattern-field"),
+  barrierPatternLabel: document.querySelector("#barrier-pattern-label"),
   barrierPattern: document.querySelector("#barrier-pattern"),
   printWidth: document.querySelector("#print-width"),
   sliceSettings: document.querySelector("#slice-settings"),
@@ -438,7 +441,12 @@ function updateBarrierPatternOptions(movement) {
       { value: "spiral", label: "Spiral" },
       { value: "multiple-rings", label: "Multiple rings" },
     ]
-    : [{ value: "straight", label: "Straight line" }];
+    : [
+      { value: "straight", label: "Straight line" },
+      { value: "sinus", label: "Sinus curve" },
+      { value: "chessboard", label: "Chessboard" },
+      { value: "zigzag", label: "Zigzag" },
+    ];
   const selectedPattern = movement === "radial" ? state.radialGeometry : state.linearPattern;
   elements.barrierPattern.replaceChildren(...patterns.map(({ value, label }) => {
     const option = document.createElement("option");
@@ -447,6 +455,7 @@ function updateBarrierPatternOptions(movement) {
     return option;
   }));
   elements.barrierPattern.value = selectedPattern;
+  elements.barrierPatternLabel.textContent = movement === "radial" ? "Radial geometry" : "Barrier pattern";
 }
 
 function updateMovementControls() {
@@ -465,6 +474,7 @@ function updateMovementControls() {
   state.previousMovement = movement;
   updateBarrierPatternOptions(movement);
   elements.canvasHeight.disabled = radial;
+  elements.barrierPatternField.hidden = false;
   elements.sliceSettings.hidden = radial;
   elements.radialSettings.hidden = !radial;
   elements.squareNote.hidden = !radial;
@@ -472,8 +482,14 @@ function updateMovementControls() {
     const patternName = state.radialGeometry === "multiple-rings" ? "Multiple rings" : "Spiral";
     elements.patternHelp.textContent = `${patternName} rotates around the fixed center. Radial cycles repeat the selected frames in their chosen order.`;
   } else {
-    const direction = movement === "horizontal" ? "Horizontal" : "Vertical";
-    elements.patternHelp.textContent = `${direction} movement uses a straight-line overlay perpendicular to the movement axis. With n frames, each opening is one slice wide and each black barrier is (n − 1) slices wide.`;
+    const direction = movement === "horizontal" ? "horizontally" : "vertically";
+    const patternName = {
+      straight: "Straight line",
+      sinus: "Sinus curve",
+      chessboard: "Chessboard",
+      zigzag: "Zigzag",
+    }[state.linearPattern];
+    elements.patternHelp.textContent = `The ${patternName} overlay travels ${direction}; barriers run perpendicular to movement. With n frames, each opening is one slice wide and each black barrier is (n − 1) slices wide.`;
   }
 }
 
@@ -520,7 +536,6 @@ async function generateAnimation() {
     }
     const movement = elements.movement.value;
     const mode = movement === "radial" ? "radial" : "linear";
-    const orientation = movement === "horizontal" ? "vertical" : "horizontal";
     const barrierPattern = elements.barrierPattern.value;
     const radialGeometry = mode === "radial" ? barrierPattern : "spiral";
     let slicePx = 0;
@@ -544,11 +559,17 @@ async function generateAnimation() {
       }
     }
 
-    if (mode === "linear") {
-      const alignmentOffset = Math.ceil(frames.length * slicePx);
-      const overlayWidth = orientation === "vertical" ? dimensions.width + 2 * alignmentOffset : dimensions.width;
-      const overlayHeight = orientation === "horizontal" ? dimensions.height + 2 * alignmentOffset : dimensions.height;
-      if (overlayWidth * overlayHeight > MAX_OVERLAY_PIXELS) {
+    const linearGeometry = mode === "linear"
+      ? getLinearGeometry({
+        width: dimensions.width,
+        height: dimensions.height,
+        frameCount: frames.length,
+        slicePx,
+        movement,
+      })
+      : null;
+    if (linearGeometry) {
+      if (linearGeometry.overlayWidth * linearGeometry.overlayHeight > MAX_OVERLAY_PIXELS) {
         throw new RangeError("This slice setting creates an overlay that is too large. Reduce the slice width and try again.");
       }
     }
@@ -568,8 +589,9 @@ async function generateAnimation() {
       frames: preparedFrames,
       width: dimensions.width,
       height: dimensions.height,
-      mode: mode === "radial" ? "radial" : "linear",
-      orientation,
+      mode,
+      movement,
+      barrierPattern,
       slicePx,
       radialCycles,
       radialGeometry,
@@ -591,7 +613,8 @@ async function generateAnimation() {
         height: dimensions.height,
         frameCount: frames.length,
         slicePx,
-        orientation,
+        movement,
+        barrierPattern,
       });
       travelPx = overlayPixels.travelPx;
     }
@@ -603,7 +626,6 @@ async function generateAnimation() {
       movement,
       barrierPattern,
       radialGeometry,
-      orientation,
       width: dimensions.width,
       height: dimensions.height,
       printWidthMm,
@@ -661,10 +683,16 @@ function renderOutputSummary() {
   const compositeHeightMm = output.printWidthMm * output.height / output.width;
   const overlayWidthMm = output.overlayWidth * 1000 / output.pixelsPerMeter;
   const overlayHeightMm = output.overlayHeight * 1000 / output.pixelsPerMeter;
-  const movementLabel = `${output.movement[0].toUpperCase()}${output.movement.slice(1)} movement`;
+  const movementLabel = output.movement === "horizontal" ? "Horizontal movement" : "Vertical movement";
+  const linearPatternLabel = {
+    straight: "Straight line",
+    sinus: "Sinus curve",
+    chessboard: "Chessboard",
+    zigzag: "Zigzag",
+  }[output.barrierPattern];
   const patternLabel = output.mode === "radial"
     ? `Radial movement · ${output.radialGeometry === "multiple-rings" ? "Multiple rings" : "Spiral"} · ${output.radialCycles} cycles / ${output.radialBandCount} bands`
-    : `${movementLabel} · Straight line · ${formatNumber(output.sliceWidth)} ${output.sliceUnit} slices`;
+    : `${movementLabel} · ${linearPatternLabel} · ${formatNumber(output.sliceWidth)} ${output.sliceUnit} slices`;
   elements.outputSummary.textContent = `${patternLabel} · Composite ${output.width} × ${output.height} px (${formatNumber(output.printWidthMm)} × ${formatNumber(compositeHeightMm)} mm) · Overlay ${output.overlayWidth} × ${output.overlayHeight} px (${formatNumber(overlayWidthMm)} × ${formatNumber(overlayHeightMm)} mm)`;
 }
 
@@ -682,7 +710,7 @@ function renderPreview() {
     context.rotate(output.rotation);
     context.drawImage(output.overlayCanvas, -output.overlayWidth / 2, -output.overlayHeight / 2);
     context.restore();
-  } else if (output.orientation === "vertical") {
+  } else if (output.movement === "horizontal") {
     context.drawImage(output.overlayCanvas, output.translation, 0);
   } else {
     context.drawImage(output.overlayCanvas, 0, output.translation);
@@ -750,7 +778,7 @@ function startDrag(event) {
     }
     : {
       mode: "linear",
-      startCoordinate: output.orientation === "vertical" ? point.x : point.y,
+      startCoordinate: output.movement === "horizontal" ? point.x : point.y,
       startTranslation: output.translation,
     };
   elements.previewCanvas.setPointerCapture(event.pointerId);
@@ -771,7 +799,7 @@ function moveDrag(event) {
     output.rotation += delta;
     state.drag.lastAngle = angle;
   } else {
-    const coordinate = output.orientation === "vertical" ? point.x : point.y;
+    const coordinate = output.movement === "horizontal" ? point.x : point.y;
     const delta = coordinate - state.drag.startCoordinate;
     output.translation = Math.min(output.translationEnd, Math.max(output.translationStart, state.drag.startTranslation + delta));
   }
@@ -802,7 +830,7 @@ function handlePreviewKey(event) {
   const output = state.generated;
   if (output.mode === "radial") {
     output.rotation += (direction[0] + direction[1]) * amount * Math.PI / 180;
-  } else if (output.orientation === "vertical") {
+  } else if (output.movement === "horizontal") {
     output.translation = Math.min(output.translationEnd, Math.max(output.translationStart, output.translation + direction[0] * amount));
   } else {
     output.translation = Math.min(output.translationEnd, Math.max(output.translationStart, output.translation + direction[1] * amount));
