@@ -2,17 +2,27 @@ import {
   createComposite,
   createLinearOverlay,
   createRadialOverlay,
-  getLinearGeometry,
+  getAspectRatioCanvasDimensions,
+  getContainLayout,
   getCoverLayout,
+  getLinearGeometry,
+  getLinearSliceSize,
 } from "./core.mjs";
 import { decodeGif } from "./gif.mjs";
-import { addPngResolution, getPixelsPerMeter } from "./png.mjs";
+import {
+  addPngResolution,
+  fitsOnA4,
+  getPixelsPerMeter,
+  getPrintDimensions,
+} from "./png.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_STILL_PIXELS = 20_000_000;
 const MAX_OUTPUT_PIXELS = 2_560_000;
 const MAX_OVERLAY_PIXELS = 8_000_000;
+const MIN_OUTPUT_SIDE = 256;
 const MAX_OUTPUT_SIDE = 1600;
+const DEFAULT_CANVAS_SIDE = 800;
 const THUMBNAIL_WIDTH = 140;
 const THUMBNAIL_HEIGHT = 100;
 
@@ -53,6 +63,7 @@ const elements = {
   outputSummary: document.querySelector("#output-summary"),
   downloadComposite: document.querySelector("#download-composite"),
   downloadOverlay: document.querySelector("#download-overlay"),
+  printFitWarning: document.querySelector("#print-fit-warning"),
   printWidthInstructions: document.querySelector("#print-width-instructions"),
   downloadMessage: document.querySelector("#download-message"),
 };
@@ -67,6 +78,7 @@ const state = {
   animationFrame: 0,
   gifSourceCanvas: null,
   linearAspectRatio: 0.75,
+  canvasAspectInitialized: false,
   previousMovement: "horizontal",
   linearPattern: "straight",
   radialGeometry: "spiral",
@@ -176,10 +188,35 @@ async function loadFiles(fileList) {
   // Replace the current set only after every file in the new selection decoded successfully.
   state.frames = newFrames;
   state.selectedIds = selectedIds;
+  initializeCanvasAspectFromSelection();
   releaseGifSourceCanvas();
   invalidateGenerated();
   renderFrameList();
   renderCropPreview();
+}
+
+function initializeCanvasAspectFromSelection() {
+  if (state.canvasAspectInitialized) {
+    return;
+  }
+  const firstFrame = selectedFrames()[0];
+  if (!firstFrame) {
+    return;
+  }
+
+  const dimensions = getAspectRatioCanvasDimensions({
+    sourceWidth: firstFrame.width,
+    sourceHeight: firstFrame.height,
+    preferredSide: DEFAULT_CANVAS_SIDE,
+    minSide: MIN_OUTPUT_SIDE,
+    maxSide: MAX_OUTPUT_SIDE,
+  });
+  state.linearAspectRatio = dimensions.height / dimensions.width;
+  elements.canvasWidth.value = String(dimensions.width);
+  elements.canvasHeight.value = elements.movement.value === "radial"
+    ? String(dimensions.width)
+    : String(dimensions.height);
+  state.canvasAspectInitialized = true;
 }
 
 function loadStillImage(file) {
@@ -207,7 +244,7 @@ function createThumbnail(frame) {
   canvas.width = THUMBNAIL_WIDTH;
   canvas.height = THUMBNAIL_HEIGHT;
   const context = canvas.getContext("2d", { alpha: false });
-  context.fillStyle = "#e8e5db";
+  context.fillStyle = "#e5e9ed";
   context.fillRect(0, 0, canvas.width, canvas.height);
   const layout = getCoverLayout({
     sourceWidth: frame.width,
@@ -263,7 +300,7 @@ function drawableFor(frame) {
 
 function drawCroppedFrame(frame, context, width, height, crop) {
   const source = drawableFor(frame);
-  const layout = getCoverLayout({
+  const layout = getContainLayout({
     sourceWidth: frame.width,
     sourceHeight: frame.height,
     targetWidth: width,
@@ -282,8 +319,9 @@ function getOutputDimensions() {
   const inputWidth = Number(elements.canvasWidth.value);
   const inputHeight = Number(elements.canvasHeight.value);
   if (!Number.isInteger(inputWidth) || !Number.isInteger(inputHeight)
-    || inputWidth < 256 || inputHeight < 256 || inputWidth > MAX_OUTPUT_SIDE || inputHeight > MAX_OUTPUT_SIDE) {
-    throw new RangeError(`Output dimensions must be whole pixels between 256 and ${MAX_OUTPUT_SIDE}.`);
+    || inputWidth < MIN_OUTPUT_SIDE || inputHeight < MIN_OUTPUT_SIDE
+    || inputWidth > MAX_OUTPUT_SIDE || inputHeight > MAX_OUTPUT_SIDE) {
+    throw new RangeError(`Output dimensions must be whole pixels between ${MIN_OUTPUT_SIDE} and ${MAX_OUTPUT_SIDE}.`);
   }
   const radial = elements.movement.value === "radial";
   const width = inputWidth;
@@ -413,9 +451,9 @@ function updateGenerateButton() {
   const ready = state.selectedIds.length >= 2 && state.selectedIds.length <= 4 && !state.generating;
   elements.generateButton.disabled = !ready;
   if (state.generating) {
-    setMessage(elements.generateMessage, "Making your composite and overlay…");
+    setMessage(elements.generateMessage, "Generating the composite and overlay…");
   } else if (state.selectedIds.length < 2) {
-    setMessage(elements.generateMessage, "Choose at least two frames to get started.");
+    setMessage(elements.generateMessage, "Select at least two frames to generate the output.");
   } else if (state.selectedIds.length > 4) {
     setMessage(elements.generateMessage, "Choose no more than four frames.", "error");
   } else if (state.generateError) {
@@ -431,6 +469,8 @@ function invalidateGenerated() {
   state.generated = null;
   state.generateError = "";
   elements.results.hidden = true;
+  elements.printFitWarning.hidden = true;
+  setMessage(elements.printFitWarning, "");
   setMessage(elements.downloadMessage, "");
   updateGenerateButton();
 }
@@ -539,6 +579,7 @@ async function generateAnimation() {
     const barrierPattern = elements.barrierPattern.value;
     const radialGeometry = mode === "radial" ? barrierPattern : "spiral";
     let slicePx = 0;
+    let sliceMm = 0;
     let sliceWidth = 0;
     let radialCycles = 48;
     if (mode === "linear") {
@@ -546,12 +587,12 @@ async function generateAnimation() {
       if (!Number.isFinite(sliceWidth) || sliceWidth <= 0 || sliceWidth > 20) {
         throw new RangeError("Set the slice width to a value greater than zero and no more than 20.");
       }
-      slicePx = elements.sliceUnit.value === "mm"
-        ? sliceWidth * dimensions.width / printWidthMm
-        : sliceWidth;
-      if (slicePx < 1) {
-        throw new RangeError("This slice is smaller than one output pixel. Increase its width or choose a larger canvas.");
-      }
+      ({ slicePx, sliceMm } = getLinearSliceSize({
+        sliceWidth,
+        sliceUnit: elements.sliceUnit.value,
+        canvasWidth: dimensions.width,
+        printWidthMm,
+      }));
     } else {
       radialCycles = Number(elements.radialCycles.value);
       if (!Number.isInteger(radialCycles) || radialCycles < 8 || radialCycles > 128) {
@@ -570,7 +611,7 @@ async function generateAnimation() {
       : null;
     if (linearGeometry) {
       if (linearGeometry.overlayWidth * linearGeometry.overlayHeight > MAX_OVERLAY_PIXELS) {
-        throw new RangeError("This slice setting creates an overlay that is too large. Reduce the slice width and try again.");
+        throw new RangeError("This canvas creates an overlay that is too large. Reduce the canvas dimensions and try again.");
       }
     }
 
@@ -631,6 +672,7 @@ async function generateAnimation() {
       printWidthMm,
       pixelsPerMeter,
       slicePx,
+      sliceMm,
       sliceWidth,
       sliceUnit: elements.sliceUnit.value,
       radialCycles,
@@ -641,9 +683,9 @@ async function generateAnimation() {
       overlayCanvas,
       overlayWidth: overlayPixels.width,
       overlayHeight: overlayPixels.height,
-      translationStart: mode === "linear" ? -overlayPixels.alignmentOffset : 0,
-      translationEnd: mode === "linear" ? -overlayPixels.alignmentOffset + travelPx : 0,
-      translation: mode === "linear" ? -overlayPixels.alignmentOffset : 0,
+      translationStart: linearGeometry?.translationStart ?? 0,
+      translationEnd: linearGeometry?.translationEnd ?? 0,
+      translation: linearGeometry?.translationStart ?? 0,
       rotation: 0,
     };
     state.generateError = "";
@@ -651,10 +693,11 @@ async function generateAnimation() {
     elements.previewCanvas.height = dimensions.height;
     elements.printWidthInstructions.textContent = `${formatNumber(printWidthMm)} mm`;
     renderOutputSummary();
+    renderPrintFitWarning();
     elements.results.hidden = false;
     renderPreview();
     if (prefersReducedMotion()) {
-      setMessage(elements.downloadMessage, "Preview ready. Reduced motion is on; drag or use the arrow keys to explore.", "success");
+      setMessage(elements.downloadMessage, "Preview ready. Reduced motion is on; drag or use the arrow keys to inspect the animation.", "success");
     } else {
       startAnimation();
       setMessage(elements.downloadMessage, "Preview ready. The overlay makes one pass, then stops.", "success");
@@ -680,9 +723,8 @@ function prefersReducedMotion() {
 
 function renderOutputSummary() {
   const output = state.generated;
-  const compositeHeightMm = output.printWidthMm * output.height / output.width;
-  const overlayWidthMm = output.overlayWidth * 1000 / output.pixelsPerMeter;
-  const overlayHeightMm = output.overlayHeight * 1000 / output.pixelsPerMeter;
+  const compositeSize = getPrintDimensions(output.width, output.height, output.pixelsPerMeter);
+  const overlaySize = getPrintDimensions(output.overlayWidth, output.overlayHeight, output.pixelsPerMeter);
   const movementLabel = output.movement === "horizontal" ? "Horizontal movement" : "Vertical movement";
   const linearPatternLabel = {
     straight: "Straight line",
@@ -692,8 +734,41 @@ function renderOutputSummary() {
   }[output.barrierPattern];
   const patternLabel = output.mode === "radial"
     ? `Radial movement · ${output.radialGeometry === "multiple-rings" ? "Multiple rings" : "Spiral"} · ${output.radialCycles} cycles / ${output.radialBandCount} bands`
-    : `${movementLabel} · ${linearPatternLabel} · ${formatNumber(output.sliceWidth)} ${output.sliceUnit} slices`;
-  elements.outputSummary.textContent = `${patternLabel} · Composite ${output.width} × ${output.height} px (${formatNumber(output.printWidthMm)} × ${formatNumber(compositeHeightMm)} mm) · Overlay ${output.overlayWidth} × ${output.overlayHeight} px (${formatNumber(overlayWidthMm)} × ${formatNumber(overlayHeightMm)} mm)`;
+    : `${movementLabel} · ${linearPatternLabel} · ${output.slicePx} px per slice (${formatNumber(output.sliceMm, 6)} mm actual; entered ${formatNumber(output.sliceWidth, 6)} ${output.sliceUnit})`;
+  elements.outputSummary.textContent = `${patternLabel} · Composite ${output.width} × ${output.height} px (${formatNumber(compositeSize.widthMm)} × ${formatNumber(compositeSize.heightMm)} mm) · Overlay ${output.overlayWidth} × ${output.overlayHeight} px (${formatNumber(overlaySize.widthMm)} × ${formatNumber(overlaySize.heightMm)} mm)`;
+}
+
+function renderPrintFitWarning() {
+  const output = state.generated;
+  const images = [
+    {
+      name: "composite PNG",
+      size: getPrintDimensions(output.width, output.height, output.pixelsPerMeter),
+    },
+    {
+      name: "overlay PNG",
+      size: getPrintDimensions(output.overlayWidth, output.overlayHeight, output.pixelsPerMeter),
+    },
+  ];
+  const tooLarge = images.filter(({ size }) => !fitsOnA4(size.widthMm, size.heightMm));
+  if (tooLarge.length === 0) {
+    elements.printFitWarning.hidden = true;
+    setMessage(elements.printFitWarning, "");
+    return;
+  }
+
+  const imageNames = tooLarge.map(({ name, size }) => (
+    `${name} (${formatNumber(size.widthMm)} × ${formatNumber(size.heightMm)} mm)`
+  ));
+  const subject = imageNames.length === 1
+    ? `The ${imageNames[0]} does not fit`
+    : `The ${imageNames.join(" and ")} do not fit`;
+  setMessage(
+    elements.printFitWarning,
+    `${subject} on an A4 sheet in portrait or landscape at the intended print size. Both downloads remain available; use larger paper and print at actual size (100%), not fit-to-page.`,
+    "warning",
+  );
+  elements.printFitWarning.hidden = false;
 }
 
 function renderPreview() {
@@ -742,7 +817,7 @@ function startAnimation() {
       state.animationFrame = requestAnimationFrame(animate);
     } else {
       state.animationFrame = 0;
-      setMessage(elements.downloadMessage, "The pass is complete. Drag or use the arrow keys to explore.", "success");
+      setMessage(elements.downloadMessage, "Preview pass complete. Drag or use the arrow keys to inspect the animation.", "success");
     }
   };
   state.animationFrame = requestAnimationFrame(animate);
@@ -945,14 +1020,17 @@ elements.sliceUnit.addEventListener("change", () => {
       const convertedValue = state.sliceUnit === "mm"
         ? currentValue * dimensions.width / printWidthMm
         : currentValue * printWidthMm / dimensions.width;
-      const minimum = nextUnit === "px" ? 1 : 0.1;
-      elements.sliceWidth.value = String(Number(Math.max(minimum, convertedValue).toFixed(2)));
+      const convertedWidth = nextUnit === "px"
+        ? Math.max(1, Math.round(convertedValue))
+        : Number(Math.max(0.01, convertedValue).toFixed(2));
+      elements.sliceWidth.value = String(convertedWidth);
     }
   } catch {
     // Keep the entered value when dimensions are temporarily invalid.
   }
   state.sliceUnit = nextUnit;
-  elements.sliceWidth.min = nextUnit === "px" ? "1" : "0.1";
+  elements.sliceWidth.min = nextUnit === "px" ? "1" : "0.01";
+  elements.sliceWidth.step = nextUnit === "px" ? "1" : "0.01";
   invalidateGenerated();
   renderCropPreview();
 });
