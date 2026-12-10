@@ -2,3 +2,5 @@
 #19 | 2026-12-10 19:58 +01:00 | Create each ticket branch from origin/main at 788f257 before integration; merge reviewed PRs sequentially to manage shared-file conflicts.
 #26 | 2026-12-10 20:06 +01:00 | Evaluate A4 fit against the full 210 × 297 mm sheet in either orientation; printer margins are intentionally excluded.
 #26 | 2026-12-10 20:06 +01:00 | Calculate fit from each generated PNG's pixel dimensions and shared embedded pixels-per-meter metadata so warnings follow actual output geometry; accept slight rounding from integer pHYs resolution.
+#24 | 2026-12-10 20:07 +01:00 | Set the shared canvas from the first valid selection with a preferred 800 px long side and whole dimensions bounded to 256–1600 px; clamp extreme aspect ratios to the nearest feasible canvas ratio.
+#24 | 2026-12-10 20:07 +01:00 | Fit source frames proportionally with transparent margins while retaining cover-cropped thumbnails and the square canvas constraint for radial mode.
