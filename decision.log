@@ -9,5 +9,6 @@
 #21 | 2026-12-10 20:13 +01:00 | Keep the generated overlay stationary and remove autonomous and keyboard movement; pointer/touch dragging is the only motion control, with browser behavior covered by a manual checklist because no browser harness exists.
 #23 | 2026-12-10 20:13 +01:00 | Snap mm/px slice inputs to the nearest whole pixel before raster generation, reject values that round below one pixel, and display actual pixel and millimeter sizes.
 #23 | 2026-12-10 20:13 +01:00 | Use the nearest integral 1.5× movement-axis overlay dimension, split extra pixels as evenly as possible (an odd remainder goes to the far end), and keep the perpendicular dimension unchanged.
+#23 | 2026-12-10 20:22 +01:00 | Reject settings when one full selected-frame cycle exceeds the centered margin of the fixed 1.5× overlay, keeping the composite covered throughout the allowed drag range.
 #25 | 2026-12-10 20:13 +01:00 | Use light neutral #f5f6f7 surfaces, dark #202a34 text, and muted blue-gray #4b657d accent; preserve serif identity and remove ornamental elements.
 #25 | 2026-12-10 20:13 +01:00 | Retain privacy and print instructions, status feedback, keyboard focus visibility, readable contrast, and reduced-motion behavior while simplifying static and dynamic copy.
