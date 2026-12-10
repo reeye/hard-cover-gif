@@ -1,0 +1,2 @@
+#19 | 2026-12-10 19:58 +01:00 | Treat #19 as the umbrella map and deliver its concrete behaviors through child tickets #20–#26; keep this PR focused on cross-ticket documentation and execution decisions.
+#19 | 2026-12-10 19:58 +01:00 | Create each ticket branch from origin/main at 788f257 before integration; merge reviewed PRs sequentially to manage shared-file conflicts.
