@@ -82,6 +82,9 @@ function getPngDimensions(chunks) {
 const frame = (...colors) => ({
   data: new Uint8ClampedArray(colors.flatMap((color) => [...color, 255])),
 });
+const solidFrame = (color, side = 5) => ({
+  data: new Uint8ClampedArray(Array.from({ length: side * side }, () => [...color, 255]).flat()),
+});
 
 const first = frame([255, 0, 0], [200, 0, 0], [150, 0, 0], [100, 0, 0]);
 const second = frame([0, 255, 0], [0, 200, 0], [0, 150, 0], [0, 100, 0]);
@@ -461,26 +464,57 @@ if (adjustedTallFrame.drawWidth !== 400 || adjustedTallFrame.drawHeight !== 800
 
 console.log("Passed: aspect-matched defaults and mixed-aspect frame fitting.");
 
-const sectorWidth = (2 * Math.PI) / (2 * 4);
-if (radialFrameIndex(0.01, 2, 4) !== 0 || radialFrameIndex(sectorWidth + 0.01, 2, 4) !== 1) {
-  throw new Error("Radial sectors reveal source frames in order as the overlay rotates.");
-}
-if (radialFrameIndex(2 * sectorWidth + 0.01, 2, 4) !== 0) {
-  throw new Error("Radial sectors repeat after one full selected-frame sequence.");
+const radialFrameStepAngle = (2 * Math.PI) / (3 * 2);
+for (const geometry of ["spiral", "multiple-rings"]) {
+  if (radialFrameIndex(0, 0, 3, 2, geometry) !== 0
+    || radialFrameIndex(radialFrameStepAngle, 0, 3, 2, geometry) !== 1
+    || radialFrameIndex(2 * radialFrameStepAngle, 0, 3, 2, geometry) !== 2
+    || radialFrameIndex(3 * radialFrameStepAngle, 0, 3, 2, geometry) !== 0) {
+    throw new Error(`${geometry} radial movement reveals selected frames in order and repeats each frame sequence.`);
+  }
+  for (const angle of [0.13, 0.87, 2.1]) {
+    for (const radius of [0.05, 0.25, 0.6, 0.95]) {
+      const currentFrame = radialFrameIndex(angle, radius, 3, 2, geometry);
+      const nextFrame = radialFrameIndex(angle + radialFrameStepAngle, radius, 3, 2, geometry);
+      if (nextFrame !== (currentFrame + 1) % 3) {
+        throw new Error(`${geometry} overlay rotation advances every radial band to the next selected frame.`);
+      }
+    }
+  }
 }
 
-const radialGeometry = getRadialGeometry({ side: 800, frameCount: 2, radialCycles: 48 });
-if (radialGeometry.overlaySide !== 1132 || radialGeometry.totalSectors !== 96 || radialGeometry.alignmentOffset !== 166) {
-  throw new Error("Radial overlay covers the full square during fixed-center rotation.");
+const radialGeometries = ["spiral", "multiple-rings"];
+if (getRadialGeometry({ side: 8, frameCount: 2, radialCycles: 2 }).geometry !== "spiral"
+  || createRadialOverlay({ side: 8, frameCount: 2, radialCycles: 2 }).geometry !== "spiral") {
+  throw new Error("Spiral is the default radial geometry.");
+}
+for (const geometry of radialGeometries) {
+  const radialGeometry = getRadialGeometry({ side: 800, frameCount: 2, radialCycles: 48, geometry });
+  if (radialGeometry.geometry !== geometry || radialGeometry.overlaySide !== 1132
+    || radialGeometry.bandCount !== 96
+    || radialGeometry.alignmentOffset !== 166) {
+    throw new Error(`${geometry} radial geometry has a centered, full-rotation overlay with one narrow band per frame slice.`);
+  }
+
+  for (const side of [8, 257, 800]) {
+    const coverage = getRadialGeometry({ side, frameCount: 2, radialCycles: 48, geometry });
+    const requiredDiameter = side * Math.SQRT2;
+    if (coverage.overlaySide !== Math.ceil(requiredDiameter) || coverage.radius !== side / Math.SQRT2
+      || coverage.overlaySide - requiredDiameter >= 1) {
+      throw new Error(`${geometry} radial overlay is only as large as needed to cover the composite corners.`);
+    }
+    for (const x of [0, side - 1]) {
+      for (const y of [0, side - 1]) {
+        const cornerRadius = Math.hypot(x + 0.5 - side / 2, y + 0.5 - side / 2);
+        if (cornerRadius > coverage.radius) {
+          throw new Error(`${geometry} radial overlay covers every composite corner throughout a full turn.`);
+        }
+      }
+    }
+  }
 }
 
-const radialOverlay = createRadialOverlay({ side: 4, frameCount: 2, radialCycles: 4 });
-const alphaAt = (x, y) => radialOverlay.data[(y * radialOverlay.width + x) * 4 + 3];
-if (alphaAt(4, 3) !== 0 || alphaAt(2, 3) !== 255) {
-  throw new Error("Radial overlay alternates a transparent sector with opaque black sectors.");
-}
-
-console.log("Passed: circular radial geometry and overlay.");
+console.log("Passed: radial frame order and minimum full-rotation coverage for both geometries.");
 
 const horizontalComposite = createComposite({
   frames: [frame([255, 0, 0], [255, 0, 0], [255, 0, 0], [255, 0, 0]), frame([0, 255, 0], [0, 255, 0], [0, 255, 0], [0, 255, 0])],
@@ -496,20 +530,75 @@ assertPixelsEqual(
   "Horizontal barrier-grid composite alternates source frames by row.",
 );
 
-const solidFrame = (color) => ({ data: new Uint8ClampedArray(Array.from({ length: 5 * 5 }, () => [...color, 255]).flat()) });
-const radialComposite = createComposite({
-  frames: [solidFrame([255, 0, 0]), solidFrame([0, 255, 0])],
-  width: 5,
-  height: 5,
-  mode: "radial",
-  radialCycles: 4,
-});
-const radialPixel = (x, y) => Array.from(radialComposite.data.subarray((y * 5 + x) * 4, (y * 5 + x) * 4 + 3));
-if (radialPixel(2, 2).join(",") !== "255,0,0" || radialPixel(3, 4).join(",") !== "0,255,0") {
-  throw new Error("Circular composite assigns source frames to repeating radial sectors.");
+for (const geometry of radialGeometries) {
+  const orderedFrames = [
+    solidFrame([255, 0, 0], 17),
+    solidFrame([0, 255, 0], 17),
+    solidFrame([0, 0, 255], 17),
+  ];
+  const orderedComposite = createComposite({
+    frames: orderedFrames,
+    width: 17,
+    height: 17,
+    mode: "radial",
+    radialCycles: 2,
+    radialGeometry: geometry,
+  });
+  const orderedOverlay = createRadialOverlay({ side: 17, frameCount: 3, radialCycles: 2, radialGeometry: geometry });
+  const orderSamples = [
+    { x: 8, color: [255, 0, 0], alpha: 0 },
+    { x: 11, color: [0, 255, 0], alpha: 255 },
+    { x: 13, color: [0, 0, 255], alpha: 255 },
+  ];
+  for (const sample of orderSamples) {
+    const compositePixel = Array.from(orderedComposite.data.subarray((8 * 17 + sample.x) * 4, (8 * 17 + sample.x) * 4 + 3));
+    const overlayOffset = (orderedOverlay.width - 17) / 2;
+    const overlayAlpha = orderedOverlay.data[((8 + overlayOffset) * orderedOverlay.width + sample.x + overlayOffset) * 4 + 3];
+    assertPixelsEqual(compositePixel, sample.color, `${geometry} composite follows the selected three-frame order.`);
+    if (overlayAlpha !== sample.alpha) {
+      throw new Error(`${geometry} overlay openings and barriers match the selected three-frame order.`);
+    }
+  }
+
+  const side = 8;
+  const composite = createComposite({
+    frames: [solidFrame([255, 0, 0], side), solidFrame([0, 255, 0], side)],
+    width: side,
+    height: side,
+    mode: "radial",
+    radialCycles: 2,
+    radialGeometry: geometry,
+  });
+  const overlay = createRadialOverlay({ side, frameCount: 2, radialCycles: 2, radialGeometry: geometry });
+  const compositePixel = (x, y) => Array.from(composite.data.subarray((y * side + x) * 4, (y * side + x) * 4 + 3));
+  const overlayAlpha = (x, y) => overlay.data[(y * overlay.width + x) * 4 + 3];
+  const frameZero = geometry === "spiral" ? [4, 3] : [6, 3];
+  const frameOne = geometry === "spiral" ? [6, 3] : [4, 3];
+  const overlayOffset = (overlay.width - side) / 2;
+
+  assertPixelsEqual(compositePixel(...frameZero), [255, 0, 0], `${geometry} composite places the first selected frame on its transparent path.`);
+  assertPixelsEqual(compositePixel(...frameOne), [0, 255, 0], `${geometry} composite places the next selected frame beneath an opaque barrier.`);
+  if (overlayAlpha(frameZero[0] + overlayOffset, frameZero[1] + overlayOffset) !== 0
+    || overlayAlpha(frameOne[0] + overlayOffset, frameOne[1] + overlayOffset) !== 255) {
+    throw new Error(`${geometry} overlay alpha aligns its opening and barrier with the selected-frame composite order.`);
+  }
+  const barrierOffset = ((frameOne[1] + overlayOffset) * overlay.width + frameOne[0] + overlayOffset) * 4;
+  assertPixelsEqual(overlay.data.subarray(barrierOffset, barrierOffset + 4), [0, 0, 0, 255], `${geometry} opaque barriers are black.`);
+  if (overlayAlpha(0, 0) !== 0) {
+    throw new Error(`${geometry} radial overlay leaves the corners beyond its required coverage disk transparent.`);
+  }
 }
 
-console.log("Passed: horizontal and radial composite patterns.");
+const spiralSequence = [0, 1, 0, 1].map((radius) => radialFrameIndex(0, radius / 4, 2, 2, "spiral"));
+if (spiralSequence.join(",") !== "0,1,0,1") {
+  throw new Error("Spiral geometry changes frame continuously along its path around the center.");
+}
+const ringSequence = [0.1, 0.2, 0.3, 0.49, 0.51].map((radius) => radialFrameIndex(0, radius, 2, 2, "multiple-rings"));
+if (ringSequence.join(",") !== "0,0,1,1,0") {
+  throw new Error("Multiple-rings geometry keeps frames in distinct concentric bands.");
+}
+
+console.log("Passed: spiral and multiple-rings composite geometry and alpha masks.");
 
 const tinyPng = Uint8Array.from(
   "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c636000020000050001a5f645400000000049454e44ae426082".match(/../g),

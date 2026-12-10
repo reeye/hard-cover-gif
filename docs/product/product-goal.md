@@ -23,9 +23,10 @@ Users can preview the barrier-grid effect in a browser and download two print-fa
 - Users can set the composite image's intended print width in millimeters; the editable default is 100 mm, and both files use the same intended physical scale. If either file cannot fit on an A4 page at its intended scale in either portrait or landscape orientation, show a non-blocking warning, keep downloads available, and instruct users to print at actual size (100%), not fit-to-page.
 - For linear movement, users can adjust slice width in millimeters or pixels, with a default value. With _n_ frames, each transparent opening is one slice wide and each opaque barrier is (_n_ − 1) slices wide. Slice widths and canvas dimensions use whole pixels; round millimeter conversions to the nearest pixel and show the resulting pixel and millimeter values.
 - Source images are processed in the browser and are not uploaded to a server.
-- Movement is selected separately from barrier pattern: Horizontal, Vertical, or Radial. Horizontal and Vertical describe linear overlay travel, with barriers perpendicular to movement. Linear styles are Straight line (default), Sinus curve, Chessboard, and Zigzag; radial styles are Spiral (default) and Multiple rings.
+- Movement is selected separately from barrier pattern: Horizontal, Vertical, or Radial. Horizontal and Vertical describe linear overlay travel, with barriers perpendicular to movement. Linear styles are Straight line (default), Sinus curve, Chessboard, and Zigzag; radial styles are Spiral (default) and Multiple rings. Horizontal movement is the default, preserving the previous vertical-barrier orientation.
 - For linear movement, the overlay is 1.5× the composite dimension along the movement axis, centered with the extra extent split across both ends, and matches the composite perpendicular to movement. This sizing rule does not apply to radial movement.
 - Radial mode uses the same source-frame workflow and two PNG downloads as linear mode, with a square composite and an overlay that rotates around a fixed center. Size the radial overlay only as needed to cover the composite corners through a full rotation.
+- Spiral uses a continuous path around the center; Multiple rings uses distinct concentric bands. Retain the 8–128 radial-cycle control (48 default) as density and use matching selected-frame phase in the composite and overlay. Radial overlays use the minimum centered disk that covers the composite corners, independent of linear sizing.
 - The overlay uses black opaque barriers with transparent openings; users do not choose a barrier color.
 - Wave and sawtooth patterns remain deferred beyond this iteration.
 - The barrier-grid overlay is intended to be printed on transparent film and aligned over the composite image.
@@ -51,10 +52,10 @@ This table preserves the decision history; later entries update earlier details 
 | 2026-12-08 | GIF frames retain their original order, and users select 2–4 frames from either GIF or still-image input. | User clarification |
 | 2026-12-08 | The tool provides a browser preview and downloadable interlaced artwork/barrier-grid pair. | User clarification |
 | 2026-12-08 | The output pair is a composite image and a matching overlay intended for printing on transparent film. | User clarification |
-| 2026-12-08 | Both outputs are PNGs; the overlay is larger than the composite along its direction of movement. | User clarification |
+| 2026-12-08 | Both outputs are PNGs; for linear movement, the overlay is larger than the composite along its movement axis. | User clarification |
 | 2026-12-08 | The browser preview simulates the effect by moving the overlay across the composite image. | User clarification |
-| 2026-12-08 | Users can choose vertical or horizontal barrier lines. | User clarification |
-| 2026-12-08 | Chessboard, wave, and sawtooth patterns are deferred beyond the MVP. | User clarification |
+| 2026-12-08 | Users can choose vertical or horizontal barrier lines. | User clarification; clarified as horizontal/vertical Movement by issue #19 |
+| 2026-12-08 | Chessboard, wave, and sawtooth patterns are deferred beyond the MVP. | User clarification; superseded for the linear styles listed by issue #19 |
 | 2026-12-08 | Slice width is adjustable in millimeters or pixels; in straight-line mode, transparent openings are one slice wide and barriers are (_n_ − 1) slices wide. | User clarification |
 | 2026-12-08 | Users can reorder selected frames; GIF frames begin in original order. | User clarification |
 | 2026-12-08 | Users can crop and position selected frames on a shared output canvas. | User clarification |
@@ -71,10 +72,10 @@ This table preserves the decision history; later entries update earlier details 
 | 2026-12-08 | Crop aspect ratio is freeform and shared across selected frames. | User clarification |
 | 2026-12-08 | Barrier lines are black, with transparent openings and no color control. | User clarification |
 | 2026-12-08 | The circular pattern with fixed-center rotation is included in the MVP. | User clarification |
-| 2026-12-08 | Circular mode uses a radial spoke/sector pattern rotating around the center. | User clarification |
-| 2026-12-08 | Circular mode shares the same inputs and downloads, uses a square composite, and has an overlay extending beyond all sides. | User clarification |
-| 2026-12-08 | Circular preview rotates once, then allows continuous user dragging around the center. | User clarification |
-| 2026-12-08 | Circular mode uses equal-angle radial sectors in selected-frame order, with density controlled by 8–128 radial cycles (default 48); linear slice width does not apply. | MVP decision #14 |
+| 2026-12-08 | Circular mode uses a radial spoke/sector pattern rotating around the center. | User clarification; superseded by next-iteration issue #19 |
+| 2026-12-08 | Circular mode shares the same inputs and downloads, uses a square composite, and has an overlay extending beyond all sides. | User clarification; superseded by next-iteration issue #19 |
+| 2026-12-08 | Circular preview rotates once, then allows continuous user dragging around the center. | User clarification; terminology updated by next-iteration issue #19 |
+| 2026-12-08 | Circular mode uses equal-angle radial sectors in selected-frame order, with density controlled by 8–128 radial cycles (default 48); linear slice width does not apply. | MVP decision #14; geometry superseded by next-iteration issue #19 and issue #22 |
 | 2026-12-08 | Printing instructions and desktop/mobile workflow support are included. | User clarification |
 | 2026-12-10 | Keep the app static on GitHub Pages and process source images in the browser without uploading them to a server. | #19 |
 | 2026-12-10 | Use a neutral minimalist interface with light neutral surfaces, dark text, one muted blue-gray accent, retained serif headings, no decorative oval art, and concise task-focused copy. | #19 |
@@ -83,6 +84,7 @@ This table preserves the decision history; later entries update earlier details 
 | 2026-12-10 | Separate movement (Horizontal, Vertical, Radial) from barrier style; linear styles are Straight line, Sinus curve, Chessboard, and Zigzag, while radial styles are Spiral and Multiple rings. | #19 |
 | 2026-12-10 | Keep linear slice and canvas geometry in whole pixels, round millimeter slice conversion to the nearest pixel and show the resulting size, and center a 1.5× linear overlay along the movement axis; radial overlays are sized only to cover the composite corners through rotation. | #19 |
 | 2026-12-10 | Keep the composite and overlay as separate print-faithful PNGs at the same intended physical scale without resampling or A4 fitting; warn non-blockingly when either cannot fit A4 in either orientation and instruct printing at actual size (100%). | #19 |
+| 2026-12-10 | Implement radial Spiral and Multiple rings with matching selected-frame phase, 8–128 density cycles (48 default), and a minimum centered corner-covering disk; radial sizing is independent of linear 1.5× sizing. | #22 |
 
 ## Change log
 | Date | Change | Source |
@@ -100,7 +102,7 @@ This table preserves the decision history; later entries update earlier details 
 | 2026-12-08 | Added a circular fixed-center rotation pattern to the MVP. | User clarification |
 | 2026-12-08 | Defined circular mode as a radial spoke/sector pattern. | User clarification |
 | 2026-12-08 | Specified circular mode's square composite, perimeter extension, shared workflow, and one-turn preview. | User clarification |
-| 2026-12-08 | Resolved circular radial sector geometry and density control in #14. | MVP decision #14 |
+| 2026-12-08 | Resolved circular radial sector geometry and density control in #14. | MVP decision #14; geometry superseded by next-iteration issue #19 and issue #22 |
 | 2026-12-08 | Added print instructions and desktop/mobile support, including touch preview dragging. | User clarification |
 | 2026-12-08 | Added an adjustable slice-width control. | User clarification |
 | 2026-12-08 | Added editable ordering for selected frames while preserving GIF order as the initial sequence. | User clarification |
@@ -116,3 +118,4 @@ This table preserves the decision history; later entries update earlier details 
 | 2026-12-08 | Set vertical as the default orientation, added PNG/JPEG/WebP still inputs, and specified freeform shared cropping. | User clarification |
 | 2026-12-08 | Specified black opaque barriers and transparent openings without a color picker. | User clarification |
 | 2026-12-10 | Updated the current scope and added the confirmed next-iteration decisions from #19 while retaining earlier decision history. | #19 |
+| 2026-12-10 | Replaced the old equal-angle sector geometry with Spiral and Multiple rings radial patterns. | #22 |

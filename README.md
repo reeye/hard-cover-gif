@@ -11,7 +11,7 @@ Pushes to `main` publish the development preview; version tags (`v*`) publish th
 
 ## Use
 
-Open `site/index.html` from a static web server or the published Pages site. Choose 2–4 PNG, JPEG, or WebP images, or one animated GIF; set their order, shared crop, pattern, slice/radial density, and intended print width; then generate, preview, and download the composite and overlay PNGs.
+Open `site/index.html` from a static web server or the published Pages site. Choose 2–4 PNG, JPEG, or WebP images, or one animated GIF; set their order, shared crop, movement, barrier pattern, slice/radial density, and intended print width; then generate, preview, and download the composite and overlay PNGs.
 
 The downloads include print-resolution metadata. Print at actual size / 100% rather than using “fit to page”; use the same scale for both images and align the overlay's center with the composite.
 
@@ -27,4 +27,4 @@ npm test
 
 - [Product goal and acceptance criteria](docs/product/product-goal.md)
 - [Decision: separate development and production sites](docs/adr/0001-separate-development-and-production-pages-sites.md)
-- [Circular radial-sector geometry](docs/adr/0002-circular-radial-sector-geometry.md)
+- [Radial spiral and ring geometries](docs/adr/0003-radial-spiral-and-ring-geometries.md)
