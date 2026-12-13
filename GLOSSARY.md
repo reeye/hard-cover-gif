@@ -14,7 +14,7 @@ The public released version of Hard Cover GIF intended for users.
 An image interlaced from the selected source frames, intended to be viewed with its matching **Barrier-grid overlay**.
 
 **Barrier-grid overlay**:
-An image of transparent openings and opaque barriers, printed on transparent film and placed over the **Composite image** to reveal the source frames as the overlay moves. It slides for horizontal or vertical **Movement**, and rotates around a fixed center for radial **Movement**.
+An image of transparent openings and opaque barriers, printed on transparent film and placed over the **Composite image** to reveal the source frames as the overlay moves. It slides for horizontal or vertical **Movement** and extends far enough to cover the selected **Linear movement distance**; it rotates around a fixed center for radial **Movement**.
 
 **Movement**:
 The direction the **Barrier-grid overlay** changes alignment over the **Composite image**: Horizontal, Vertical, or Radial.
@@ -35,4 +35,13 @@ A radial **Barrier pattern** made of distinct concentric bands that reveal the s
 One repetition of the selected frame order in a **Radial pattern**; radial cycles control its density.
 
 **Slice width**:
-For a straight-line pattern, the width of one source frame's slice in the **Composite image**, measured in pixels or millimeters. With _n_ source frames, the overlay's transparent opening is one slice wide and the opaque barrier is (_n_ − 1) slices wide.
+For a linear pattern, the width in whole pixels of one source frame's slice in the **Composite image**. With _n_ source frames, the overlay's transparent opening is one slice wide and the opaque barrier is (_n_ − 1) slices wide.
+
+**Linear travel cycle**:
+One complete linear overlay period that reveals every selected source frame once, in the chosen order.
+
+**Linear movement distance**:
+The number of complete **Linear travel cycles** the overlay can travel across the **Composite image**.
+
+**Pattern height**:
+The peak-to-peak height in pixels of a Sinus curve or Zigzag **Barrier pattern**.

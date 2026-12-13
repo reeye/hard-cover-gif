@@ -9,7 +9,7 @@ import {
   getLinearGeometry,
   getLinearSliceSize,
 } from "./core.mjs";
-import { decodeGif } from "./gif.mjs";
+import { decodeGif, getDefaultGifFrameIndices } from "./gif.mjs";
 import {
   addPngResolution,
   fitsOnA4,
@@ -24,6 +24,8 @@ const MAX_OVERLAY_PIXELS = 8_000_000;
 const MIN_OUTPUT_SIDE = 256;
 const MAX_OUTPUT_SIDE = 1600;
 const DEFAULT_CANVAS_SIDE = 800;
+const FIXED_PRINT_WIDTH_MM = 150;
+const DEFAULT_PATTERN_HEIGHT_PX = 40;
 const THUMBNAIL_WIDTH = 140;
 const THUMBNAIL_HEIGHT = 100;
 
@@ -33,26 +35,20 @@ const elements = {
   sourceMessage: document.querySelector("#source-message"),
   frameList: document.querySelector("#frame-list"),
   selectionSummary: document.querySelector("#selection-summary"),
-  cropPreview: document.querySelector("#crop-preview"),
-  cropPreviewShell: document.querySelector(".crop-preview-shell"),
-  cropPlaceholder: document.querySelector("#crop-placeholder"),
-  canvasWidth: document.querySelector("#canvas-width"),
-  canvasHeight: document.querySelector("#canvas-height"),
-  cropZoom: document.querySelector("#crop-zoom"),
-  cropZoomValue: document.querySelector("#zoom-value"),
-  cropFocusX: document.querySelector("#crop-focus-x"),
-  cropFocusXValue: document.querySelector("#focus-x-value"),
-  cropFocusY: document.querySelector("#crop-focus-y"),
-  cropFocusYValue: document.querySelector("#focus-y-value"),
-  squareNote: document.querySelector("#square-note"),
+  loadExampleButton: document.querySelector("#load-example"),
+  sourcePreview: document.querySelector("#source-preview"),
+  sourcePreviewPlaceholder: document.querySelector("#source-preview-placeholder"),
+  sourcePreviewToggle: document.querySelector("#source-preview-toggle"),
   movement: document.querySelector("#movement"),
   barrierPatternField: document.querySelector("#barrier-pattern-field"),
   barrierPatternLabel: document.querySelector("#barrier-pattern-label"),
   barrierPattern: document.querySelector("#barrier-pattern"),
-  printWidth: document.querySelector("#print-width"),
+  movementDistanceSettings: document.querySelector("#movement-distance-settings"),
+  movementCycles: document.querySelector("#movement-cycles"),
   sliceSettings: document.querySelector("#slice-settings"),
   sliceWidth: document.querySelector("#slice-width"),
-  sliceUnit: document.querySelector("#slice-unit"),
+  patternHeightSettings: document.querySelector("#pattern-height-settings"),
+  patternHeight: document.querySelector("#pattern-height"),
   radialSettings: document.querySelector("#radial-settings"),
   radialCycles: document.querySelector("#radial-cycles"),
   patternHelp: document.querySelector("#pattern-help"),
@@ -77,7 +73,7 @@ const state = {
   selectedIds: [],
   nextFrameId: 1,
   compositePreview: null,
-  canvasAspectInitialized: false,
+  canvasDimensions: { width: DEFAULT_CANVAS_SIDE, height: 600 },
   generated: null,
   generating: false,
   generateError: "",
@@ -86,8 +82,11 @@ const state = {
   previousMovement: "horizontal",
   linearPattern: "straight",
   radialGeometry: "spiral",
-  sliceUnit: elements.sliceUnit.value,
   drag: null,
+  sourceAnimationRequest: 0,
+  sourceAnimationFrameIndex: 0,
+  sourceAnimationStartedAt: 0,
+  sourcePreviewPaused: false,
 };
 
 function setMessage(element, message, kind = "") {
@@ -159,7 +158,7 @@ async function loadFiles(fileList) {
       frame.thumbnail = createThumbnail(frame);
       return frame;
     }));
-    selectedIds = newFrames.slice(0, 4).map((frame) => frame.id);
+    selectedIds = getDefaultGifFrameIndices(newFrames.length).map((index) => newFrames[index].id);
     setMessage(elements.sourceMessage, `Read ${newFrames.length} frames from ${files[0].name}. Choose and order 2–4 below.`, "success");
   } else {
     if (files.length < 2 || files.length > 4) {
@@ -196,13 +195,9 @@ async function loadFiles(fileList) {
   releaseGifSourceCanvas();
   invalidateGenerated();
   renderFrameList();
-  renderCropPreview();
 }
 
 function initializeCanvasAspectFromSelection() {
-  if (state.canvasAspectInitialized) {
-    return;
-  }
   const firstFrame = selectedFrames()[0];
   if (!firstFrame) {
     return;
@@ -216,11 +211,9 @@ function initializeCanvasAspectFromSelection() {
     maxSide: MAX_OUTPUT_SIDE,
   });
   state.linearAspectRatio = dimensions.height / dimensions.width;
-  elements.canvasWidth.value = String(dimensions.width);
-  elements.canvasHeight.value = elements.movement.value === "radial"
-    ? String(dimensions.width)
-    : String(dimensions.height);
-  state.canvasAspectInitialized = true;
+  state.canvasDimensions = elements.movement.value === "radial"
+    ? { width: dimensions.width, height: dimensions.width }
+    : dimensions;
 }
 
 function loadStillImage(file) {
@@ -302,16 +295,13 @@ function drawableFor(frame) {
   return state.gifSourceCanvas;
 }
 
-function drawCroppedFrame(frame, context, width, height, crop) {
+function drawSourceFrame(frame, context, width, height) {
   const source = drawableFor(frame);
   const layout = getContainLayout({
     sourceWidth: frame.width,
     sourceHeight: frame.height,
     targetWidth: width,
     targetHeight: height,
-    zoom: crop.zoom,
-    focusX: crop.focusX,
-    focusY: crop.focusY,
   });
   context.clearRect(0, 0, width, height);
   context.imageSmoothingEnabled = true;
@@ -320,28 +310,16 @@ function drawCroppedFrame(frame, context, width, height, crop) {
 }
 
 function getOutputDimensions() {
-  const inputWidth = Number(elements.canvasWidth.value);
-  const inputHeight = Number(elements.canvasHeight.value);
-  if (!Number.isInteger(inputWidth) || !Number.isInteger(inputHeight)
-    || inputWidth < MIN_OUTPUT_SIDE || inputHeight < MIN_OUTPUT_SIDE
-    || inputWidth > MAX_OUTPUT_SIDE || inputHeight > MAX_OUTPUT_SIDE) {
+  const { width, height } = state.canvasDimensions;
+  if (!Number.isInteger(width) || !Number.isInteger(height)
+    || width < MIN_OUTPUT_SIDE || height < MIN_OUTPUT_SIDE
+    || width > MAX_OUTPUT_SIDE || height > MAX_OUTPUT_SIDE) {
     throw new RangeError(`Output dimensions must be whole pixels between ${MIN_OUTPUT_SIDE} and ${MAX_OUTPUT_SIDE}.`);
   }
-  const radial = elements.movement.value === "radial";
-  const width = inputWidth;
-  const height = radial ? inputWidth : inputHeight;
   if (width * height > MAX_OUTPUT_PIXELS) {
-    throw new RangeError("The chosen output is too large. Reduce its width or height and try again.");
+    throw new RangeError("The selected source image creates an output that is too large to process safely.");
   }
   return { width, height };
-}
-
-function getCropSettings() {
-  return {
-    zoom: Number(elements.cropZoom.value),
-    focusX: Number(elements.cropFocusX.value) / 100,
-    focusY: Number(elements.cropFocusY.value) / 100,
-  };
 }
 
 function getGenerationSettings(frameCount) {
@@ -350,10 +328,7 @@ function getGenerationSettings(frameCount) {
   }
 
   const dimensions = getOutputDimensions();
-  const printWidthMm = Number(elements.printWidth.value);
-  if (!Number.isFinite(printWidthMm) || printWidthMm < 25 || printWidthMm > 300) {
-    throw new RangeError("Set the intended print width between 25 and 300 mm.");
-  }
+  const printWidthMm = FIXED_PRINT_WIDTH_MM;
 
   const movement = elements.movement.value;
   if (!["horizontal", "vertical", "radial"].includes(movement)) {
@@ -363,23 +338,25 @@ function getGenerationSettings(frameCount) {
   const barrierPattern = elements.barrierPattern.value;
   const radialGeometry = mode === "radial" ? barrierPattern : "spiral";
   let slicePx = 0;
-  let sliceMm = 0;
-  let sliceWidth = 0;
+  let patternHeightPx = DEFAULT_PATTERN_HEIGHT_PX;
+  let movementCycles = 1;
   let radialCycles = 48;
   if (mode === "linear") {
     if (!["straight", "sinus", "chessboard", "zigzag"].includes(barrierPattern)) {
       throw new RangeError("Choose a supported linear barrier pattern.");
     }
-    sliceWidth = Number(elements.sliceWidth.value);
-    if (!Number.isFinite(sliceWidth) || sliceWidth <= 0 || sliceWidth > 20) {
-      throw new RangeError("Set the slice width to a value greater than zero and no more than 20.");
+    slicePx = getLinearSliceSize({ slicePx: Number(elements.sliceWidth.value) }).slicePx;
+    if (slicePx > MAX_OUTPUT_SIDE) {
+      throw new RangeError(`Slice width cannot exceed ${MAX_OUTPUT_SIDE} pixels.`);
     }
-    ({ slicePx, sliceMm } = getLinearSliceSize({
-      sliceWidth,
-      sliceUnit: elements.sliceUnit.value,
-      canvasWidth: dimensions.width,
-      printWidthMm,
-    }));
+    movementCycles = Number(elements.movementCycles.value);
+    if (!Number.isSafeInteger(movementCycles) || movementCycles < 1) {
+      throw new RangeError("Choose a positive whole number of overlay movement cycles.");
+    }
+    patternHeightPx = Number(elements.patternHeight.value);
+    if (!Number.isInteger(patternHeightPx) || patternHeightPx < 0 || patternHeightPx > MAX_OUTPUT_SIDE) {
+      throw new RangeError(`Pattern height must be a whole number between 0 and ${MAX_OUTPUT_SIDE} pixels.`);
+    }
   } else if (mode === "radial") {
     if (!["spiral", "multiple-rings"].includes(radialGeometry)) {
       throw new RangeError("Choose Spiral or Multiple rings for radial movement.");
@@ -400,32 +377,84 @@ function getGenerationSettings(frameCount) {
     barrierPattern,
     radialGeometry,
     slicePx,
-    sliceMm,
-    sliceWidth,
-    sliceUnit: elements.sliceUnit.value,
+    patternHeightPx,
+    movementCycles,
     radialCycles,
   };
 }
 
-function renderCropPreview() {
-  const frame = selectedFrames()[0];
-  const context = elements.cropPreview.getContext("2d");
-  if (!frame) {
-    context.clearRect(0, 0, elements.cropPreview.width, elements.cropPreview.height);
-    elements.cropPreviewShell.classList.remove("has-preview");
+function stopSourceAnimation() {
+  if (state.sourceAnimationRequest) {
+    window.cancelAnimationFrame(state.sourceAnimationRequest);
+    state.sourceAnimationRequest = 0;
+  }
+}
+
+function getSourceFrameDelay(frame) {
+  return frame.kind === "gif" && frame.delayMs > 0
+    ? Math.max(100, frame.delayMs)
+    : 650;
+}
+
+function drawSourcePreviewFrame(frame) {
+  const { width, height } = getOutputDimensions();
+  if (elements.sourcePreview.width !== width || elements.sourcePreview.height !== height) {
+    elements.sourcePreview.width = width;
+    elements.sourcePreview.height = height;
+  }
+  drawSourceFrame(frame, elements.sourcePreview.getContext("2d"), width, height);
+}
+
+function animateSourcePreview(now) {
+  const frames = selectedFrames();
+  if (state.sourcePreviewPaused || frames.length < 2) {
+    state.sourceAnimationRequest = 0;
+    return;
+  }
+
+  if (now - state.sourceAnimationStartedAt >= getSourceFrameDelay(frames[state.sourceAnimationFrameIndex])) {
+    state.sourceAnimationFrameIndex = (state.sourceAnimationFrameIndex + 1) % frames.length;
+    state.sourceAnimationStartedAt = now;
+    drawSourcePreviewFrame(frames[state.sourceAnimationFrameIndex]);
+  }
+  state.sourceAnimationRequest = window.requestAnimationFrame(animateSourcePreview);
+}
+
+function renderSourcePreview() {
+  stopSourceAnimation();
+  const frames = selectedFrames();
+  const hasFrames = frames.length > 0;
+  elements.sourcePreviewToggle.disabled = frames.length < 2;
+  elements.sourcePreviewToggle.textContent = state.sourcePreviewPaused || frames.length < 2
+    ? "Play preview"
+    : "Pause preview";
+
+  if (!hasFrames) {
+    elements.sourcePreview.hidden = true;
+    elements.sourcePreviewPlaceholder.textContent = "Select at least two frames to preview them in a loop.";
+    elements.sourcePreviewPlaceholder.hidden = false;
     return;
   }
 
   try {
-    const { width, height } = getOutputDimensions();
-    elements.cropPreview.width = width;
-    elements.cropPreview.height = height;
-    drawCroppedFrame(frame, context, width, height, getCropSettings());
-    elements.cropPreviewShell.classList.add("has-preview");
+    state.sourceAnimationFrameIndex = 0;
+    state.sourceAnimationStartedAt = performance.now();
+    drawSourcePreviewFrame(frames[0]);
+    elements.sourcePreview.hidden = false;
+    elements.sourcePreviewPlaceholder.hidden = true;
+    elements.sourcePreview.setAttribute(
+      "aria-label",
+      frames.length > 1
+        ? `Looping preview of ${frames.length} selected frames in their chosen order.`
+        : `Preview of ${frames[0].displayName}. Select another frame to make a loop.`,
+    );
+    if (!state.sourcePreviewPaused && frames.length > 1) {
+      state.sourceAnimationRequest = window.requestAnimationFrame(animateSourcePreview);
+    }
   } catch (error) {
-    state.generateError = error.message;
-    elements.cropPreviewShell.classList.remove("has-preview");
-    setMessage(elements.generateMessage, error.message, "error");
+    elements.sourcePreview.hidden = true;
+    elements.sourcePreviewPlaceholder.textContent = error.message || "The selected-frame preview is unavailable.";
+    elements.sourcePreviewPlaceholder.hidden = false;
   }
 }
 
@@ -482,8 +511,8 @@ function renderFrameList() {
   elements.selectionSummary.textContent = count > 0
     ? `${count} selected · ${state.frames.length} available. Use the arrows to change the frame order.`
     : "";
-  elements.cropPlaceholder.hidden = count > 0;
   updateGenerateButton();
+  renderSourcePreview();
 }
 
 function toggleFrame(id, shouldSelect) {
@@ -495,9 +524,9 @@ function toggleFrame(id, shouldSelect) {
   state.selectedIds = shouldSelect
     ? [...state.selectedIds, id]
     : state.selectedIds.filter((selectedId) => selectedId !== id);
+  initializeCanvasAspectFromSelection();
   invalidateGenerated();
   renderFrameList();
-  renderCropPreview();
 }
 
 function moveFrame(id, direction) {
@@ -509,9 +538,9 @@ function moveFrame(id, direction) {
   const next = [...state.selectedIds];
   [next[index], next[destination]] = [next[destination], next[index]];
   state.selectedIds = next;
+  initializeCanvasAspectFromSelection();
   invalidateGenerated();
   renderFrameList();
-  renderCropPreview();
 }
 
 function updateGenerateButton() {
@@ -526,7 +555,7 @@ function updateGenerateButton() {
   } else if (state.generateError) {
     setMessage(elements.generateMessage, state.generateError, "error");
   } else {
-    setMessage(elements.generateMessage, "Your frame order and shared crop are ready.", "success");
+    setMessage(elements.generateMessage, "Your frame order and output settings are ready.", "success");
   }
 }
 
@@ -570,22 +599,26 @@ function updateMovementControls() {
   const movement = elements.movement.value;
   const radial = movement === "radial";
   if (radial && state.previousMovement !== "radial") {
-    const currentWidth = Number(elements.canvasWidth.value) || 800;
-    const currentHeight = Number(elements.canvasHeight.value) || 600;
-    state.linearAspectRatio = currentHeight / currentWidth;
-    elements.canvasHeight.value = String(currentWidth);
+    state.linearAspectRatio = state.canvasDimensions.height / state.canvasDimensions.width;
+    state.canvasDimensions = {
+      width: state.canvasDimensions.width,
+      height: state.canvasDimensions.width,
+    };
   } else if (!radial && state.previousMovement === "radial") {
-    const width = Number(elements.canvasWidth.value) || 800;
+    const width = state.canvasDimensions.width;
     const height = Math.round(width * state.linearAspectRatio);
-    elements.canvasHeight.value = String(Math.min(MAX_OUTPUT_SIDE, Math.max(256, height)));
+    state.canvasDimensions = {
+      width,
+      height: Math.min(MAX_OUTPUT_SIDE, Math.max(MIN_OUTPUT_SIDE, height)),
+    };
   }
   state.previousMovement = movement;
   updateBarrierPatternOptions(movement);
-  elements.canvasHeight.disabled = radial;
   elements.barrierPatternField.hidden = false;
   elements.sliceSettings.hidden = radial;
+  elements.movementDistanceSettings.hidden = radial;
+  elements.patternHeightSettings.hidden = radial || !["sinus", "zigzag"].includes(state.linearPattern);
   elements.radialSettings.hidden = !radial;
-  elements.squareNote.hidden = !radial;
   if (radial) {
     const patternName = state.radialGeometry === "multiple-rings" ? "Multiple rings" : "Spiral";
     elements.patternHelp.textContent = `${patternName} rotates around the fixed center. Radial cycles repeat the selected frames in their chosen order.`;
@@ -599,22 +632,6 @@ function updateMovementControls() {
     }[state.linearPattern];
     elements.patternHelp.textContent = `The ${patternName} overlay travels ${direction}; barriers run perpendicular to movement. With n frames, each opening is one slice wide and each black barrier is (n − 1) slices wide.`;
   }
-}
-
-function onDimensionChange() {
-  if (elements.movement.value === "radial") {
-    if (document.activeElement === elements.canvasWidth) {
-      elements.canvasHeight.value = elements.canvasWidth.value;
-    }
-  } else {
-    const width = Number(elements.canvasWidth.value);
-    const height = Number(elements.canvasHeight.value);
-    if (width > 0 && height > 0) {
-      state.linearAspectRatio = height / width;
-    }
-  }
-  invalidateGenerated();
-  renderCropPreview();
 }
 
 function createImageCanvas(imageData, width, height) {
@@ -634,20 +651,19 @@ function getCompositePreviewKey(frames, settings) {
     barrierPattern: settings.barrierPattern,
     radialGeometry: settings.radialGeometry,
     slicePx: settings.slicePx,
+    patternHeightPx: settings.patternHeightPx,
     radialCycles: settings.radialCycles,
-    crop: getCropSettings(),
   });
 }
 
 function createCompositePreview(frames, settings) {
   const { width, height } = settings.dimensions;
-  const crop = getCropSettings();
   const preparedFrames = [];
   for (const frame of frames) {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    drawCroppedFrame(frame, canvas.getContext("2d"), width, height, crop);
+    drawSourceFrame(frame, canvas.getContext("2d"), width, height);
     const image = canvas.getContext("2d").getImageData(0, 0, width, height);
     preparedFrames.push({ data: image.data });
   }
@@ -660,6 +676,7 @@ function createCompositePreview(frames, settings) {
     movement: settings.movement,
     barrierPattern: settings.barrierPattern,
     slicePx: settings.slicePx,
+    patternHeightPx: settings.patternHeightPx,
     radialCycles: settings.radialCycles,
     radialGeometry: settings.radialGeometry,
   });
@@ -709,7 +726,7 @@ function renderCompositePreview() {
   }
 }
 
-async function generateAnimation() {
+async function generateAnimation({ scrollToResults = true } = {}) {
   if (state.generating) {
     return;
   }
@@ -727,9 +744,8 @@ async function generateAnimation() {
       barrierPattern,
       radialGeometry,
       slicePx,
-      sliceMm,
-      sliceWidth,
-      sliceUnit,
+      patternHeightPx,
+      movementCycles,
       radialCycles,
     } = settings;
 
@@ -739,12 +755,13 @@ async function generateAnimation() {
         height: dimensions.height,
         frameCount: frames.length,
         slicePx,
+        movementCycles,
         movement,
       })
       : null;
     if (linearGeometry) {
       if (linearGeometry.overlayWidth * linearGeometry.overlayHeight > MAX_OVERLAY_PIXELS) {
-        throw new RangeError("This canvas creates an overlay that is too large. Reduce the canvas dimensions and try again.");
+        throw new RangeError("This movement distance creates an overlay that is too large. Reduce the cycles, slice width, or canvas size.");
       }
     }
 
@@ -768,8 +785,10 @@ async function generateAnimation() {
         height: dimensions.height,
         frameCount: frames.length,
         slicePx,
+        movementCycles,
         movement,
         barrierPattern,
+        patternHeightPx,
       });
       travelPx = overlayPixels.travelPx;
     }
@@ -786,9 +805,8 @@ async function generateAnimation() {
       printWidthMm,
       pixelsPerMeter,
       slicePx,
-      sliceMm,
-      sliceWidth,
-      sliceUnit,
+      patternHeightPx,
+      movementCycles,
       radialCycles,
       radialBandCount: mode === "radial" ? overlayPixels.bandCount : 0,
       travelPx,
@@ -821,7 +839,9 @@ async function generateAnimation() {
     elements.previewHint.hidden = false;
     renderPreview();
     setMessage(elements.downloadMessage, "Preview ready. The overlay is stationary; drag it with a mouse or touch to explore.", "success");
-    elements.results.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+    if (scrollToResults) {
+      elements.results.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+    }
   } catch (error) {
     state.generateError = error.message || "Could not make the animation. Check your settings and try again.";
     setMessage(elements.generateMessage, state.generateError, "error");
@@ -850,9 +870,12 @@ function renderOutputSummary() {
     chessboard: "Chessboard",
     zigzag: "Zigzag",
   }[output.barrierPattern];
+  const linearHeight = ["sinus", "zigzag"].includes(output.barrierPattern)
+    ? ` · ${output.patternHeightPx} px height`
+    : "";
   const patternLabel = output.mode === "radial"
     ? `Radial movement · ${output.radialGeometry === "multiple-rings" ? "Multiple rings" : "Spiral"} · ${output.radialCycles} cycles / ${output.radialBandCount} bands`
-    : `${movementLabel} · ${linearPatternLabel} · ${output.slicePx} px per slice (${formatNumber(output.sliceMm, 6)} mm actual; entered ${formatNumber(output.sliceWidth, 6)} ${output.sliceUnit})`;
+    : `${movementLabel} · ${linearPatternLabel}${linearHeight} · ${output.slicePx} px per slice · ${output.movementCycles} movement cycles (${output.travelPx} px)`;
   elements.outputSummary.textContent = `${patternLabel} · Composite ${output.width} × ${output.height} px (${formatNumber(compositeSize.widthMm)} × ${formatNumber(compositeSize.heightMm)} mm) · Overlay ${output.overlayWidth} × ${output.overlayHeight} px (${formatNumber(overlaySize.widthMm)} × ${formatNumber(overlaySize.heightMm)} mm)`;
 }
 
@@ -993,6 +1016,128 @@ async function downloadPng(canvas, fileName) {
   }
 }
 
+function createExampleFrames() {
+  const width = 600;
+  const height = 400;
+  return [190, 300, 410].map((boatX, index) => {
+    const source = document.createElement("canvas");
+    source.width = width;
+    source.height = height;
+    drawExampleScene(source.getContext("2d"), boatX);
+    const frame = {
+      kind: "still",
+      displayName: `Example frame ${index + 1}`,
+      fileName: `barrier-grid-example-${index + 1}.png`,
+      source,
+      width,
+      height,
+    };
+    frame.thumbnail = createThumbnail(frame);
+    return frame;
+  });
+}
+
+function drawExampleScene(context, boatX) {
+  const width = 600;
+  const height = 400;
+  const sky = context.createLinearGradient(0, 0, 0, 250);
+  sky.addColorStop(0, "#dcebf1");
+  sky.addColorStop(1, "#f6ead4");
+  context.fillStyle = sky;
+  context.fillRect(0, 0, width, height);
+
+  context.fillStyle = "#e4b96c";
+  context.beginPath();
+  context.arc(485, 84, 37, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#9fb5a7";
+  context.beginPath();
+  context.moveTo(0, 230);
+  context.bezierCurveTo(120, 160, 205, 206, 300, 174);
+  context.bezierCurveTo(395, 145, 495, 208, 600, 165);
+  context.lineTo(600, 276);
+  context.lineTo(0, 276);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#71939b";
+  context.fillRect(0, 248, width, height - 248);
+  context.strokeStyle = "#c2d6cf";
+  context.lineWidth = 2;
+  for (let row = 0; row < 4; row += 1) {
+    const y = 282 + row * 28;
+    context.beginPath();
+    context.moveTo(20 + (row % 2) * 32, y);
+    context.bezierCurveTo(120, y - 9, 190, y + 9, 280, y);
+    context.bezierCurveTo(380, y - 9, 450, y + 9, 580, y);
+    context.stroke();
+  }
+
+  context.save();
+  context.translate(boatX, 264);
+  context.fillStyle = "#8e5148";
+  context.beginPath();
+  context.moveTo(-54, 0);
+  context.lineTo(54, 0);
+  context.lineTo(34, 30);
+  context.lineTo(-34, 30);
+  context.closePath();
+  context.fill();
+
+  context.strokeStyle = "#344b55";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(0, -72);
+  context.lineTo(0, 0);
+  context.stroke();
+
+  context.fillStyle = "#fbf8ee";
+  context.beginPath();
+  context.moveTo(-4, -66);
+  context.lineTo(-4, -8);
+  context.lineTo(-43, -8);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#d4775c";
+  context.beginPath();
+  context.moveTo(5, -57);
+  context.lineTo(5, -8);
+  context.lineTo(42, -8);
+  context.closePath();
+  context.fill();
+
+  context.restore();
+}
+
+function loadBuiltInExample() {
+  state.frames = setFrameIds(createExampleFrames());
+  state.selectedIds = state.frames.map((frame) => frame.id);
+  state.linearPattern = "straight";
+  state.radialGeometry = "spiral";
+  state.previousMovement = "horizontal";
+  elements.movement.value = "horizontal";
+  elements.sliceWidth.value = "4";
+  elements.movementCycles.value = "1";
+  elements.patternHeight.value = String(DEFAULT_PATTERN_HEIGHT_PX);
+  elements.radialCycles.value = "48";
+  initializeCanvasAspectFromSelection();
+  releaseGifSourceCanvas();
+  updateMovementControls();
+  setMessage(elements.sourceMessage, "Loaded three built-in example frames.", "success");
+  invalidateGenerated();
+  renderFrameList();
+  void generateAnimation({ scrollToResults: true });
+}
+
+function refreshAfterSettingsChange({ generate = false } = {}) {
+  invalidateGenerated();
+  if (generate && selectedFrames().length >= 2 && selectedFrames().length <= 4) {
+    void generateAnimation({ scrollToResults: false });
+  }
+}
+
 async function onFileSelection(files) {
   if (Array.from(files).length > 0) {
     setMessage(elements.sourceMessage, "Reading images locally… your current selection stays in place until the new set is ready.");
@@ -1021,24 +1166,15 @@ elements.dropZone.addEventListener("drop", (event) => {
   onFileSelection(event.dataTransfer?.files ?? []);
 });
 
-for (const control of [elements.canvasWidth, elements.canvasHeight]) {
-  control.addEventListener("input", onDimensionChange);
-  control.addEventListener("change", onDimensionChange);
-}
-for (const control of [elements.cropZoom, elements.cropFocusX, elements.cropFocusY]) {
-  control.addEventListener("input", () => {
-    elements.cropZoomValue.value = `${Number(elements.cropZoom.value).toFixed(2)}×`;
-    elements.cropFocusXValue.value = `${elements.cropFocusX.value}%`;
-    elements.cropFocusYValue.value = `${elements.cropFocusY.value}%`;
-    invalidateGenerated();
-    renderCropPreview();
-  });
-}
-
+elements.loadExampleButton.addEventListener("click", loadBuiltInExample);
+elements.sourcePreviewToggle.addEventListener("click", () => {
+  state.sourcePreviewPaused = !state.sourcePreviewPaused;
+  renderSourcePreview();
+});
 elements.movement.addEventListener("change", () => {
   updateMovementControls();
-  invalidateGenerated();
-  renderCropPreview();
+  renderSourcePreview();
+  refreshAfterSettingsChange({ generate: true });
 });
 elements.barrierPattern.addEventListener("change", () => {
   if (elements.movement.value === "radial") {
@@ -1047,44 +1183,16 @@ elements.barrierPattern.addEventListener("change", () => {
     state.linearPattern = elements.barrierPattern.value;
   }
   updateMovementControls();
-  invalidateGenerated();
-  renderCropPreview();
+  refreshAfterSettingsChange({ generate: true });
 });
-for (const control of [elements.printWidth, elements.sliceWidth, elements.radialCycles]) {
+for (const control of [elements.sliceWidth, elements.movementCycles, elements.patternHeight, elements.radialCycles]) {
   control.addEventListener("input", () => {
-    invalidateGenerated();
-    renderCropPreview();
+    refreshAfterSettingsChange();
   });
   control.addEventListener("change", () => {
-    invalidateGenerated();
-    renderCropPreview();
+    refreshAfterSettingsChange({ generate: true });
   });
 }
-
-elements.sliceUnit.addEventListener("change", () => {
-  const nextUnit = elements.sliceUnit.value;
-  const currentValue = Number(elements.sliceWidth.value);
-  try {
-    const dimensions = getOutputDimensions();
-    const printWidthMm = Number(elements.printWidth.value);
-    if (Number.isFinite(currentValue) && currentValue > 0 && printWidthMm > 0 && state.sliceUnit !== nextUnit) {
-      const convertedValue = state.sliceUnit === "mm"
-        ? currentValue * dimensions.width / printWidthMm
-        : currentValue * printWidthMm / dimensions.width;
-      const convertedWidth = nextUnit === "px"
-        ? Math.max(1, Math.round(convertedValue))
-        : Number(Math.max(0.01, convertedValue).toFixed(2));
-      elements.sliceWidth.value = String(convertedWidth);
-    }
-  } catch {
-    // Keep the entered value when dimensions are temporarily invalid.
-  }
-  state.sliceUnit = nextUnit;
-  elements.sliceWidth.min = nextUnit === "px" ? "1" : "0.01";
-  elements.sliceWidth.step = nextUnit === "px" ? "1" : "0.01";
-  invalidateGenerated();
-  renderCropPreview();
-});
 
 elements.generateButton.addEventListener("click", generateAnimation);
 elements.previewCanvas.addEventListener("pointerdown", startDrag);
@@ -1098,7 +1206,7 @@ elements.downloadOverlay.addEventListener("click", () => {
   if (state.generated) downloadPng(state.generated.overlayCanvas, "hard-cover-overlay.png");
 });
 
+state.sourcePreviewPaused = prefersReducedMotion();
 updateMovementControls();
 renderFrameList();
-renderCropPreview();
 renderCompositePreview();

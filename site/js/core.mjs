@@ -8,8 +8,8 @@ export function createCompositeCacheKey({
   barrierPattern,
   radialGeometry,
   slicePx,
+  patternHeightPx,
   radialCycles,
-  crop,
 }) {
   return JSON.stringify({
     frameIds,
@@ -19,8 +19,8 @@ export function createCompositeCacheKey({
     barrierPattern,
     radialGeometry,
     slicePx,
+    patternHeightPx,
     radialCycles,
-    crop,
   });
 }
 
@@ -32,6 +32,7 @@ export function createComposite({
   movement = "horizontal",
   barrierPattern = "straight",
   slicePx = 1,
+  patternHeightPx = null,
   radialCycles = 48,
   radialGeometry = "spiral",
 }) {
@@ -72,7 +73,7 @@ export function createComposite({
   const frameCount = frames.length;
   const acrossLength = movement === "horizontal" ? height : width;
   const barrierDisplacements = mode === "linear"
-    ? getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barrierPattern })
+    ? getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barrierPattern, patternHeightPx })
     : null;
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
@@ -110,35 +111,39 @@ export function createComposite({
   return { width, height, data };
 }
 
-export function getLinearSliceSize({ sliceWidth, sliceUnit, canvasWidth, printWidthMm }) {
-  if (!Number.isFinite(sliceWidth) || sliceWidth <= 0) {
-    throw new RangeError("Slice width must be a positive number.");
+export function getLinearSliceSize({ slicePx }) {
+  if (!Number.isInteger(slicePx) || slicePx < 1) {
+    throw new RangeError("Slice width must be a positive whole number of pixels.");
   }
-  if (sliceUnit !== "mm" && sliceUnit !== "px") {
-    throw new RangeError("Choose millimeters or pixels for the slice width.");
-  }
-  if (!Number.isInteger(canvasWidth) || canvasWidth < 1) {
-    throw new RangeError("Canvas width must be a positive whole number of pixels.");
-  }
-  if (!Number.isFinite(printWidthMm) || printWidthMm <= 0) {
-    throw new RangeError("Print width must be a positive number of millimeters.");
-  }
-
-  const requestedPixels = sliceUnit === "mm"
-    ? sliceWidth * canvasWidth / printWidthMm
-    : sliceWidth;
-  const slicePx = Math.round(requestedPixels);
-  if (!Number.isFinite(requestedPixels) || slicePx < 1) {
-    throw new RangeError("Slice width rounds to less than one output pixel. Increase it or choose a larger canvas.");
-  }
-
-  return {
-    slicePx,
-    sliceMm: slicePx * printWidthMm / canvasWidth,
-  };
+  return { slicePx };
 }
 
-export function getLinearOverlayGeometry({ width, height, movement = "horizontal" }) {
+function getLinearTravelPx({ frameCount, slicePx, movementCycles }) {
+  if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 4) {
+    throw new RangeError("Choose between two and four source frames.");
+  }
+  if (!Number.isInteger(slicePx) || slicePx < 1) {
+    throw new RangeError("Slice width must be a positive whole number of pixels.");
+  }
+  if (!Number.isSafeInteger(movementCycles) || movementCycles < 1) {
+    throw new RangeError("Movement distance must be a positive whole number of frame cycles.");
+  }
+
+  const travelPx = frameCount * slicePx * movementCycles;
+  if (!Number.isSafeInteger(travelPx)) {
+    throw new RangeError("Chosen movement distance is too large to represent safely.");
+  }
+  return travelPx;
+}
+
+export function getLinearOverlayGeometry({
+  width,
+  height,
+  movement = "horizontal",
+  frameCount = 2,
+  slicePx = 1,
+  movementCycles = 1,
+}) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new RangeError("Canvas dimensions must be positive whole pixels.");
   }
@@ -146,32 +151,29 @@ export function getLinearOverlayGeometry({ width, height, movement = "horizontal
     throw new RangeError("Choose horizontal or vertical movement.");
   }
 
+  const travelPx = getLinearTravelPx({ frameCount, slicePx, movementCycles });
   const travelDimension = movement === "horizontal" ? width : height;
-  const overlayDimension = Math.round(travelDimension * 1.5);
-  // Keep the mask on the pixel grid; any odd extra pixel goes on the far end.
-  const alignmentOffset = Math.floor((overlayDimension - travelDimension) / 2);
+  const baseOverlayDimension = Math.round(travelDimension * 1.5);
+  const baseLeadingExtension = Math.floor((baseOverlayDimension - travelDimension) / 2);
+  const baseTrailingExtension = baseOverlayDimension - travelDimension - baseLeadingExtension;
+  const movementExtension = Math.ceil(travelPx);
+  const leadingExtension = Math.max(baseLeadingExtension, movementExtension);
+  const trailingExtension = Math.max(baseTrailingExtension, movementExtension);
   return {
-    overlayWidth: movement === "horizontal" ? overlayDimension : width,
-    overlayHeight: movement === "vertical" ? overlayDimension : height,
-    alignmentOffset,
+    overlayWidth: movement === "horizontal" ? width + leadingExtension + trailingExtension : width,
+    overlayHeight: movement === "vertical" ? height + leadingExtension + trailingExtension : height,
+    alignmentOffset: leadingExtension,
   };
 }
 
-export function getLinearMovementRange({ alignmentOffset, frameCount, slicePx }) {
+export function getLinearMovementRange({ alignmentOffset, frameCount, slicePx, movementCycles = 1 }) {
   if (!Number.isInteger(alignmentOffset) || alignmentOffset < 0) {
     throw new RangeError("Overlay margin must be a non-negative whole number of pixels.");
   }
-  if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 4) {
-    throw new RangeError("Choose between two and four source frames.");
-  }
-  if (!Number.isInteger(slicePx) || slicePx < 1) {
-    throw new RangeError("Slice width must be a positive whole number of pixels.");
-  }
-
-  const travelPx = frameCount * slicePx;
+  const travelPx = getLinearTravelPx({ frameCount, slicePx, movementCycles });
   if (travelPx > alignmentOffset) {
     throw new RangeError(
-      `A full ${travelPx}-pixel frame cycle exceeds the ${alignmentOffset}-pixel centered overlay margin. Reduce the slice width, choose fewer frames, or increase the canvas size.`,
+      `The ${travelPx}-pixel movement exceeds the ${alignmentOffset}-pixel centered overlay margin. Reduce the slice width or movement cycles, or choose fewer frames.`,
     );
   }
 
@@ -182,26 +184,42 @@ export function getLinearMovementRange({ alignmentOffset, frameCount, slicePx })
   };
 }
 
-export function getLinearGeometry({ width, height, frameCount, slicePx, movement = "horizontal" }) {
-  const geometry = getLinearOverlayGeometry({ width, height, movement });
+export function getLinearGeometry({ width, height, frameCount, slicePx, movementCycles = 1, movement = "horizontal" }) {
+  const geometry = getLinearOverlayGeometry({ width, height, frameCount, slicePx, movementCycles, movement });
   const movementRange = getLinearMovementRange({
     alignmentOffset: geometry.alignmentOffset,
     frameCount,
     slicePx,
+    movementCycles,
   });
   return { ...geometry, ...movementRange };
 }
 
-export function createLinearOverlay({ width, height, frameCount, slicePx, movement = "horizontal", barrierPattern = "straight" }) {
+export function createLinearOverlay({
+  width,
+  height,
+  frameCount,
+  slicePx,
+  movementCycles = 1,
+  movement = "horizontal",
+  barrierPattern = "straight",
+  patternHeightPx = null,
+}) {
   if (!LINEAR_BARRIER_PATTERNS.includes(barrierPattern)) {
     throw new RangeError("Choose a supported linear barrier pattern.");
   }
 
-  const geometry = getLinearGeometry({ width, height, frameCount, slicePx, movement });
+  const geometry = getLinearGeometry({ width, height, frameCount, slicePx, movementCycles, movement });
   const { overlayWidth, overlayHeight, alignmentOffset } = geometry;
   const data = new Uint8ClampedArray(overlayWidth * overlayHeight * 4);
   const acrossLength = movement === "horizontal" ? height : width;
-  const barrierDisplacements = getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barrierPattern });
+  const barrierDisplacements = getLinearPatternDisplacements({
+    acrossLength,
+    slicePx,
+    frameCount,
+    barrierPattern,
+    patternHeightPx,
+  });
 
   for (let y = 0; y < overlayHeight; y += 1) {
     for (let x = 0; x < overlayWidth; x += 1) {
@@ -228,13 +246,18 @@ export function createLinearOverlay({ width, height, frameCount, slicePx, moveme
   };
 }
 
-function getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barrierPattern }) {
+function getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barrierPattern, patternHeightPx = null }) {
   const cyclePx = frameCount * slicePx;
-  // Sinus and zigzag offsets span one wave across the perpendicular axis and shift by half a frame cycle.
+  const waveHeightPx = patternHeightPx ?? cyclePx;
+  if (!Number.isInteger(waveHeightPx) || waveHeightPx < 0) {
+    throw new RangeError("Pattern height must be a non-negative whole number of pixels.");
+  }
+  const waveAmplitudePx = waveHeightPx / 2;
+  // Sinus and zigzag offsets use one complete wave across the perpendicular axis.
   return Array.from({ length: acrossLength }, (_, acrossCoordinate) => {
     const acrossPosition = acrossCoordinate + 0.5;
     if (barrierPattern === "sinus") {
-      return (cyclePx / 2) * Math.sin((2 * Math.PI * acrossPosition) / acrossLength);
+      return waveAmplitudePx * Math.sin((2 * Math.PI * acrossPosition) / acrossLength);
     }
     if (barrierPattern === "chessboard") {
       // Shift one slice per perpendicular cell so the composite forms square, staggered frame cells.
@@ -243,7 +266,7 @@ function getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barr
     if (barrierPattern === "zigzag") {
       const cyclePosition = (acrossPosition / acrossLength) % 1;
       const triangle = 1 - 4 * Math.abs(cyclePosition - 0.5);
-      return (cyclePx / 2) * triangle;
+      return waveAmplitudePx * triangle;
     }
     return 0;
   });
@@ -255,27 +278,22 @@ function linearFrameIndex(alongCoordinate, barrierDisplacement, slicePx, frameCo
   return ((sliceIndex % frameCount) + frameCount) % frameCount;
 }
 
-export function getCoverLayout({ sourceWidth, sourceHeight, targetWidth, targetHeight, zoom = 1, focusX = 0.5, focusY = 0.5 }) {
+export function getCoverLayout({ sourceWidth, sourceHeight, targetWidth, targetHeight }) {
   if ([sourceWidth, sourceHeight, targetWidth, targetHeight].some((value) => !Number.isFinite(value) || value <= 0)) {
     throw new RangeError("Source and output dimensions must be positive numbers.");
   }
-  if (!Number.isFinite(zoom) || zoom < 1) {
-    throw new RangeError("Crop zoom must be at least one.");
-  }
 
-  const scale = Math.max(targetWidth / sourceWidth, targetHeight / sourceHeight) * zoom;
+  const scale = Math.max(targetWidth / sourceWidth, targetHeight / sourceHeight);
   const drawWidth = sourceWidth * scale;
   const drawHeight = sourceHeight * scale;
   const horizontalOverflow = Math.max(0, drawWidth - targetWidth);
   const verticalOverflow = Math.max(0, drawHeight - targetHeight);
-  const horizontalFocus = Math.min(1, Math.max(0, focusX));
-  const verticalFocus = Math.min(1, Math.max(0, focusY));
 
   return {
     drawWidth,
     drawHeight,
-    offsetX: -horizontalOverflow * horizontalFocus,
-    offsetY: -verticalOverflow * verticalFocus,
+    offsetX: -horizontalOverflow / 2,
+    offsetY: -verticalOverflow / 2,
   };
 }
 
@@ -311,25 +329,20 @@ export function getAspectRatioCanvasDimensions({
   return { width: Math.max(minSide, Math.round(height * aspect)), height };
 }
 
-export function getContainLayout({ sourceWidth, sourceHeight, targetWidth, targetHeight, zoom = 1, focusX = 0.5, focusY = 0.5 }) {
+export function getContainLayout({ sourceWidth, sourceHeight, targetWidth, targetHeight }) {
   if ([sourceWidth, sourceHeight, targetWidth, targetHeight].some((value) => !Number.isFinite(value) || value <= 0)) {
     throw new RangeError("Source and output dimensions must be positive numbers.");
   }
-  if (!Number.isFinite(zoom) || zoom < 1) {
-    throw new RangeError("Crop zoom must be at least one.");
-  }
 
-  const scale = Math.min(targetWidth / sourceWidth, targetHeight / sourceHeight) * zoom;
+  const scale = Math.min(targetWidth / sourceWidth, targetHeight / sourceHeight);
   const drawWidth = sourceWidth * scale;
   const drawHeight = sourceHeight * scale;
-  const horizontalFocus = Math.min(1, Math.max(0, focusX));
-  const verticalFocus = Math.min(1, Math.max(0, focusY));
 
   return {
     drawWidth,
     drawHeight,
-    offsetX: (targetWidth - drawWidth) * horizontalFocus,
-    offsetY: (targetHeight - drawHeight) * verticalFocus,
+    offsetX: (targetWidth - drawWidth) / 2,
+    offsetY: (targetHeight - drawHeight) / 2,
   };
 }
 

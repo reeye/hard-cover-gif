@@ -2,6 +2,16 @@ const MAX_GIF_FRAMES = 120;
 const MAX_DECODED_PIXELS = 24_000_000;
 const MAX_GIF_DIMENSION = 4096;
 
+export function getDefaultGifFrameIndices(frameCount) {
+  if (!Number.isInteger(frameCount) || frameCount < 0) {
+    throw new RangeError("GIF frame count must be a non-negative whole number.");
+  }
+  if (frameCount <= 2) {
+    return Array.from({ length: frameCount }, (_, index) => index);
+  }
+  return [0, Math.round(frameCount / 3), Math.round((2 * frameCount) / 3)];
+}
+
 export function decodeGif(input) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const reader = new GifReader(bytes);

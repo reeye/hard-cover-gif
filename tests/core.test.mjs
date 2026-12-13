@@ -19,7 +19,7 @@ import {
   getPixelsPerMeter,
   getPrintDimensions,
 } from "../site/js/png.mjs";
-import { decodeGif } from "../site/js/gif.mjs";
+import { decodeGif, getDefaultGifFrameIndices } from "../site/js/gif.mjs";
 
 function assertPixelsEqual(actual, expected, message) {
   const actualPixels = Array.from(actual);
@@ -265,6 +265,49 @@ for (const [barrierPattern, expectedByMovement] of Object.entries(baseLinearPatt
 
 console.log("Passed: straight, sinus, chessboard, and zigzag geometry in both movement directions.");
 
+const waveHeightCases = [
+  { pattern: "sinus", rows: ["1010", "1010", "0101", "0101"] },
+  { pattern: "zigzag", rows: ["0101", "1010", "1010", "0101"] },
+];
+for (const { pattern, rows } of waveHeightCases) {
+  const expectedGrid = rows.map((row) => Array.from(row, Number));
+  const frames = patternFrameColors.map((color) => solidImageFrame(4, 4, color));
+  const composite = createComposite({
+    frames,
+    width: 4,
+    height: 4,
+    mode: "linear",
+    movement: "horizontal",
+    barrierPattern: pattern,
+    slicePx: 1,
+    patternHeightPx: 2,
+  });
+  const actualGrid = Array.from({ length: 4 }, (_, y) => Array.from({ length: 4 }, (_, x) => {
+    const offset = (y * 4 + x) * 4;
+    return composite.data[offset] === patternFrameColors[0][0] ? 0 : 1;
+  }));
+  assertPixelsEqual(actualGrid.flat(), expectedGrid.flat(), `${pattern} uses its selected two-pixel path height in the composite.`);
+
+  const overlay = createLinearOverlay({
+    width: 4,
+    height: 4,
+    frameCount: 2,
+    slicePx: 1,
+    movement: "horizontal",
+    barrierPattern: pattern,
+    patternHeightPx: 2,
+  });
+  for (let y = 0; y < 4; y += 1) {
+    for (let x = 0; x < 4; x += 1) {
+      const alpha = overlay.data[(y * overlay.width + x + overlay.alignmentOffset) * 4 + 3];
+      if (alpha !== (expectedGrid[y][x] === 0 ? 0 : 255)) {
+        throw new Error(`${pattern} overlay openings align with the configured composite path height.`);
+      }
+    }
+  }
+}
+console.log("Passed: sinus and zigzag pattern height aligns between composite and overlay.");
+
 const selectedOrderColors = [[0, 0, 255], [255, 0, 0], [0, 255, 0]];
 const selectedOrderFrames = selectedOrderColors.map((color) => solidImageFrame(12, 1, color));
 const selectedOrderComposite = createComposite({
@@ -281,37 +324,13 @@ assertPixelsEqual(
   "Linear composites cycle through frames in the supplied selected-frame order.",
 );
 
-const snappedSlices = [
-  { sliceWidth: 0.1, slicePx: 1, sliceMm: 0.125 },
-  { sliceWidth: 0.56, slicePx: 4, sliceMm: 0.5 },
-  { sliceWidth: 0.57, slicePx: 5, sliceMm: 0.625 },
-];
-for (const expected of snappedSlices) {
-  const actual = getLinearSliceSize({
-    sliceWidth: expected.sliceWidth,
-    sliceUnit: "mm",
-    canvasWidth: 800,
-    printWidthMm: 100,
-  });
-  if (actual.slicePx !== expected.slicePx || Math.abs(actual.sliceMm - expected.sliceMm) > Number.EPSILON) {
-    throw new Error("Millimeter slice " + expected.sliceWidth + " snaps to " + expected.slicePx + " px (" + expected.sliceMm + " mm).");
+for (const slicePx of [1, 4, 20]) {
+  if (getLinearSliceSize({ slicePx }).slicePx !== slicePx) {
+    throw new Error(`Pixel-only slice width ${slicePx} remains unchanged.`);
   }
 }
-const snappedPixelSlice = getLinearSliceSize({
-  sliceWidth: 2.6,
-  sliceUnit: "px",
-  canvasWidth: 800,
-  printWidthMm: 100,
-});
-if (snappedPixelSlice.slicePx !== 3 || snappedPixelSlice.sliceMm !== 0.375) {
-  throw new Error("Pixel slice input resolves to a whole-pixel mask and its actual physical width.");
-}
-assertThrows(() => getLinearSliceSize({
-  sliceWidth: 0.05,
-  sliceUnit: "mm",
-  canvasWidth: 800,
-  printWidthMm: 100,
-}), RangeError, "A slice that rounds to zero pixels cannot produce an empty mask.");
+assertThrows(() => getLinearSliceSize({ slicePx: 1.5 }), RangeError, "Fractional slice widths are not accepted.");
+assertThrows(() => getLinearSliceSize({ slicePx: 0 }), RangeError, "A slice width must be at least one pixel.");
 assertThrows(() => createComposite({
   frames: [first, second],
   width: 4,
@@ -327,7 +346,7 @@ assertThrows(() => createLinearOverlay({
   slicePx: 1.5,
   movement: "horizontal",
 }), RangeError, "Linear overlays reject fractional-pixel slice widths.");
-console.log("Passed: fractional conversion, actual sizes, and whole-pixel validation.");
+console.log("Passed: pixel-only slice widths and whole-pixel validation.");
 
 const geometryCases = [
   { width: 800, height: 601, movement: "horizontal", overlayWidth: 1200, overlayHeight: 601, alignmentOffset: 200 },
@@ -350,35 +369,17 @@ for (const expected of geometryCases) {
 }
 console.log("Passed: centered 1.5x movement-axis geometry for both directions and odd/even dimensions.");
 
-const reportedSlice = getLinearSliceSize({
-  sliceWidth: 20,
-  sliceUnit: "mm",
-  canvasWidth: 800,
-  printWidthMm: 25,
-});
+const reportedSlice = getLinearSliceSize({ slicePx: 20 });
 const reportedOverlay = getLinearOverlayGeometry({ width: 800, height: 600, movement: "horizontal" });
-if (reportedSlice.slicePx !== 640 || reportedOverlay.alignmentOffset !== 200) {
-  throw new Error("The large-slice regression scenario keeps the expected 640-pixel slice and 200-pixel margin.");
+if (reportedSlice.slicePx !== 20 || reportedOverlay.alignmentOffset !== 200) {
+  throw new Error("The pixel-only slice width and the default centered overlay margin are preserved.");
 }
 assertThrows(() => getLinearMovementRange({
   alignmentOffset: reportedOverlay.alignmentOffset,
   frameCount: 2,
-  slicePx: reportedSlice.slicePx,
-}), RangeError, "A full cycle larger than the fixed overlay margin is rejected.", "Reduce the slice width");
-assertThrows(() => getLinearGeometry({
-  width: 800,
-  height: 600,
-  frameCount: 2,
-  slicePx: reportedSlice.slicePx,
-  movement: "horizontal",
-}), RangeError, "Oversized generation is rejected before raster allocation.", "Reduce the slice width");
-assertThrows(() => createLinearOverlay({
-  width: 800,
-  height: 600,
-  frameCount: 2,
-  slicePx: reportedSlice.slicePx,
-  movement: "horizontal",
-}), RangeError, "An oversized full-cycle overlay cannot be generated.", "Reduce the slice width");
+  slicePx: 20,
+  movementCycles: 11,
+}), RangeError, "Movement range rejects a cycle count that exceeds its available overlay margin.", "Reduce the slice width");
 
 const coverWidth = 800;
 const boundaryGeometry = getLinearGeometry({
@@ -400,17 +401,51 @@ for (let translation = boundaryGeometry.translationStart; translation <= boundar
 }
 console.log("Passed: full-cycle travel validation and coverage at the centered-margin boundary.");
 
-const crop = getCoverLayout({
+const repeatedCyclesGeometry = getLinearGeometry({
+  width: 800,
+  height: 600,
+  frameCount: 2,
+  slicePx: 20,
+  movementCycles: 11,
+  movement: "horizontal",
+});
+if (repeatedCyclesGeometry.travelPx !== 440
+  || repeatedCyclesGeometry.alignmentOffset !== 440
+  || repeatedCyclesGeometry.overlayWidth !== 1680
+  || repeatedCyclesGeometry.translationStart !== -440
+  || repeatedCyclesGeometry.translationEnd !== 0) {
+  throw new Error("An eleven-cycle travel choice expands the centered overlay to cover the full requested movement.");
+}
+for (let translation = repeatedCyclesGeometry.translationStart; translation <= repeatedCyclesGeometry.translationEnd; translation += 37) {
+  if (translation > 0 || translation + repeatedCyclesGeometry.overlayWidth < 800) {
+    throw new Error("The composite remains covered throughout an extended multi-cycle drag range.");
+  }
+}
+const repeatedVerticalGeometry = getLinearGeometry({
+  width: 600,
+  height: 800,
+  frameCount: 2,
+  slicePx: 20,
+  movementCycles: 11,
+  movement: "vertical",
+});
+if (repeatedVerticalGeometry.travelPx !== 440
+  || repeatedVerticalGeometry.alignmentOffset !== 440
+  || repeatedVerticalGeometry.overlayWidth !== 600
+  || repeatedVerticalGeometry.overlayHeight !== 1680) {
+  throw new Error("Vertical movement uses the same user-selected cycle distance and overlay extension as horizontal movement.");
+}
+console.log("Passed: user-selected repeated-cycle travel and overlay extension.");
+
+const thumbnailCover = getCoverLayout({
   sourceWidth: 400,
   sourceHeight: 200,
   targetWidth: 100,
   targetHeight: 100,
-  zoom: 1,
-  focusX: 1,
-  focusY: 0.5,
 });
-if (crop.drawWidth !== 200 || crop.drawHeight !== 100 || crop.offsetX !== -100 || crop.offsetY !== 0) {
-  throw new Error("Cover layout fills a thumbnail canvas and respects the selected focal point.");
+if (thumbnailCover.drawWidth !== 200 || thumbnailCover.drawHeight !== 100
+  || thumbnailCover.offsetX !== -50 || thumbnailCover.offsetY !== 0) {
+  throw new Error("Cover layout fills a thumbnail with a centered crop.");
 }
 
 console.log("Passed: cover layout retained for thumbnails.");
@@ -432,7 +467,7 @@ const wideFrameFit = getContainLayout({
 });
 if (wideFrameFit.drawWidth !== wideCanvas.width || wideFrameFit.drawHeight !== wideCanvas.height
   || wideFrameFit.offsetX !== 0 || wideFrameFit.offsetY !== 0) {
-  throw new Error("A wide first frame is fully visible at default zoom on its aspect-matched canvas.");
+  throw new Error("A wide first frame is fully visible on its aspect-matched canvas.");
 }
 
 const tallFrameFit = getContainLayout({
@@ -443,7 +478,7 @@ const tallFrameFit = getContainLayout({
 });
 if (tallFrameFit.drawWidth !== tallCanvas.width || tallFrameFit.drawHeight !== tallCanvas.height
   || tallFrameFit.offsetX !== 0 || tallFrameFit.offsetY !== 0) {
-  throw new Error("A tall first frame is fully visible at default zoom on its aspect-matched canvas.");
+  throw new Error("A tall first frame is fully visible on its aspect-matched canvas.");
 }
 
 const tallFrameOnWideCanvas = getContainLayout({
@@ -466,20 +501,6 @@ const wideFrameOnTallCanvas = getContainLayout({
 if (wideFrameOnTallCanvas.drawWidth !== 400 || wideFrameOnTallCanvas.drawHeight !== 200
   || wideFrameOnTallCanvas.offsetX !== 0 || wideFrameOnTallCanvas.offsetY !== 300) {
   throw new Error("A wide frame on a tall shared canvas is proportionally fit with transparent top and bottom margins.");
-}
-
-const adjustedTallFrame = getContainLayout({
-  sourceWidth: 400,
-  sourceHeight: 800,
-  targetWidth: wideCanvas.width,
-  targetHeight: wideCanvas.height,
-  zoom: 2,
-  focusX: 0,
-  focusY: 1,
-});
-if (adjustedTallFrame.drawWidth !== 400 || adjustedTallFrame.drawHeight !== 800
-  || adjustedTallFrame.offsetX !== 0 || adjustedTallFrame.offsetY !== -400) {
-  throw new Error("Shared zoom and position remain available for mixed-aspect frames.");
 }
 
 console.log("Passed: aspect-matched defaults and mixed-aspect frame fitting.");
@@ -512,14 +533,36 @@ const radialPreviewKey = {
   radialGeometry: "spiral",
   slicePx: 0,
   radialCycles: 48,
-  crop: { zoom: 1, focusX: 0.5, focusY: 0.5 },
 };
 const spiralPreviewKey = createCompositeCacheKey(radialPreviewKey);
 const ringsPreviewKey = createCompositeCacheKey({ ...radialPreviewKey, radialGeometry: "multiple-rings" });
 if (spiralPreviewKey === ringsPreviewKey) {
   throw new Error("Static composite cache keys distinguish Spiral from Multiple rings.");
 }
-console.log("Passed: radial geometry participates in the static preview cache key.");
+const sinusPreviewKey = createCompositeCacheKey({
+  frameIds: ["frame-1", "frame-2"],
+  dimensions: { width: 800, height: 600 },
+  mode: "linear",
+  movement: "horizontal",
+  barrierPattern: "sinus",
+  patternHeightPx: 20,
+  slicePx: 4,
+  radialCycles: 48,
+});
+const tallerSinusPreviewKey = createCompositeCacheKey({
+  frameIds: ["frame-1", "frame-2"],
+  dimensions: { width: 800, height: 600 },
+  mode: "linear",
+  movement: "horizontal",
+  barrierPattern: "sinus",
+  patternHeightPx: 40,
+  slicePx: 4,
+  radialCycles: 48,
+});
+if (sinusPreviewKey === tallerSinusPreviewKey) {
+  throw new Error("Static composite cache keys distinguish different sinus pattern heights.");
+}
+console.log("Passed: barrier geometry and height participate in static preview cache keys.");
 
 const radialGeometries = ["spiral", "multiple-rings"];
 if (getRadialGeometry({ side: 8, frameCount: 2, radialCycles: 2 }).geometry !== "spiral"
@@ -553,6 +596,23 @@ for (const geometry of radialGeometries) {
 }
 
 console.log("Passed: radial frame order and minimum full-rotation coverage for both geometries.");
+
+for (const geometry of radialGeometries) {
+  const circle = createRadialOverlay({ side: 8, frameCount: 2, radialCycles: 2, radialGeometry: geometry });
+  const center = circle.width / 2;
+  const radiusSquared = circle.radius * circle.radius;
+  for (let y = 0; y < circle.height; y += 1) {
+    for (let x = 0; x < circle.width; x += 1) {
+      const deltaX = x + 0.5 - center;
+      const deltaY = y + 0.5 - center;
+      const alpha = circle.data[(y * circle.width + x) * 4 + 3];
+      if (deltaX * deltaX + deltaY * deltaY > radiusSquared && alpha !== 0) {
+        throw new Error(`${geometry} overlay has no opaque pixels outside its round boundary.`);
+      }
+    }
+  }
+}
+console.log("Passed: radial overlays keep their round perimeter.");
 
 const horizontalComposite = createComposite({
   frames: [frame([255, 0, 0], [255, 0, 0], [255, 0, 0], [255, 0, 0]), frame([0, 255, 0], [0, 255, 0], [0, 255, 0], [0, 255, 0])],
@@ -715,6 +775,15 @@ if (decodedGif.frames[0].delayMs !== 50 || decodedGif.frames[1].delayMs !== 100)
 }
 
 console.log("Passed: local animated GIF decoding and frame order.");
+
+const defaultGifFrameIndices = getDefaultGifFrameIndices(12);
+if (defaultGifFrameIndices.join(",") !== "0,4,8"
+  || getDefaultGifFrameIndices(3).join(",") !== "0,1,2"
+  || getDefaultGifFrameIndices(4).join(",") !== "0,1,3"
+  || getDefaultGifFrameIndices(2).join(",") !== "0,1") {
+  throw new Error("GIF imports default to three evenly spaced frames, or all frames when fewer than three exist.");
+}
+console.log("Passed: evenly spaced default GIF frame selection.");
 
 const lzwGif = Uint8Array.from([
   0x47, 0x49, 0x46, 0x38, 0x37, 0x61,
