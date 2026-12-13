@@ -6,23 +6,23 @@
     <meta name="theme-color" content="#f5f6f7">
     <meta name="description" content="Make a barrier-grid animation from your images, right in your browser.">
     <title>Hard Cover GIF — Make a barrier-grid animation</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
     <link rel="stylesheet" href="./styles.css">
     <script type="module" src="./js/app.mjs"></script>
   </head>
   <body>
     <header class="site-header">
       <a class="wordmark" href="./" aria-label="Hard Cover GIF home">
-        <span class="wordmark-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+        <img class="wordmark-icon" src="./favicon.svg" alt="">
         <span>Hard Cover <b>GIF</b></span>
       </a>
-      <span class="local-badge"><span aria-hidden="true"></span> Images stay on this device</span>
     </header>
 
     <main class="page-shell">
       <section class="hero" aria-labelledby="page-title">
         <p class="eyebrow">Barrier-grid animation tool</p>
         <h1 id="page-title">Create a <em>barrier-grid animation.</em></h1>
-        <p class="hero-copy">Select two to four images, set a shared crop and pattern, then preview and download the composite and overlay.</p>
+        <p class="hero-copy">Select two to four images, choose a pattern, then preview and download the composite and overlay.</p>
       </section>
 
       <div class="workflow">
@@ -42,58 +42,29 @@
             <span class="upload-title">Choose images</span>
             <span class="upload-detail">or drop files here · PNG, JPG, WebP, or GIF</span>
           </label>
+          <div class="example-callout">
+            <p>Want to see a finished barrier-grid animation?</p>
+            <button id="load-example" class="secondary-button" type="button">Load the built-in example</button>
+          </div>
           <p id="source-message" class="status-message" role="status" aria-live="polite">Choose 2–4 still images, or one GIF with at least two frames.</p>
           <div id="frame-list" class="frame-list" aria-label="Available source frames"></div>
           <p id="selection-summary" class="selection-summary" aria-live="polite" hidden></p>
-        </section>
-
-        <section class="step-card" aria-labelledby="crop-title">
-          <div class="step-heading">
-            <span class="step-number">02</span>
-            <div>
-              <p class="eyebrow">Shared crop</p>
-              <h2 id="crop-title">Crop & position</h2>
+          <div class="source-preview-panel">
+            <div class="source-preview-heading">
+              <h3>Selected-frame preview</h3>
+              <button id="source-preview-toggle" class="mini-button" type="button" disabled>Play preview</button>
             </div>
-          </div>
-          <p class="section-copy">On the initial selection, the first frame sets the canvas shape. Other aspect ratios fit with transparent margins; shared zoom and position apply to every selected frame.</p>
-
-          <div class="crop-layout">
-            <div class="crop-preview-shell">
-              <canvas id="crop-preview" class="crop-preview" width="800" height="600" role="img" aria-label="Preview of shared frame positioning"></canvas>
-              <p id="crop-placeholder" class="canvas-placeholder">Your shared crop preview will appear here.</p>
+            <div class="source-preview-wrap">
+              <canvas id="source-preview" width="800" height="600" role="img" aria-label="Looping preview of the selected frames." hidden></canvas>
+              <p id="source-preview-placeholder" class="canvas-placeholder">Select at least two frames to preview them in a loop.</p>
             </div>
-            <div class="crop-controls">
-              <div class="dimension-row">
-                <label class="field">
-                  <span>Width <small>px</small></span>
-                  <input id="canvas-width" type="number" min="256" max="1600" step="1" value="800" inputmode="numeric">
-                </label>
-                <span class="dimension-times" aria-hidden="true">×</span>
-                <label class="field">
-                  <span>Height <small>px</small></span>
-                  <input id="canvas-height" type="number" min="256" max="1600" step="1" value="600" inputmode="numeric">
-                </label>
-              </div>
-              <label class="range-field" for="crop-zoom">
-                <span class="range-title">Shared zoom <output id="zoom-value" for="crop-zoom">1.00×</output></span>
-                <input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1">
-              </label>
-              <label class="range-field" for="crop-focus-x">
-                <span class="range-title">Horizontal position <output id="focus-x-value" for="crop-focus-x">50%</output></span>
-                <input id="crop-focus-x" type="range" min="0" max="100" step="1" value="50">
-              </label>
-              <label class="range-field" for="crop-focus-y">
-                <span class="range-title">Vertical position <output id="focus-y-value" for="crop-focus-y">50%</output></span>
-                <input id="crop-focus-y" type="range" min="0" max="100" step="1" value="50">
-              </label>
-              <p id="square-note" class="field-note" hidden>Radial movement uses a square canvas.</p>
-            </div>
+            <p class="field-note source-preview-note">Frames play in their selected order. The preview starts paused when reduced motion is enabled.</p>
           </div>
         </section>
 
         <section class="step-card settings-card" aria-labelledby="pattern-title">
           <div class="step-heading">
-            <span class="step-number">03</span>
+            <span class="step-number">02</span>
             <div>
               <p class="eyebrow">Pattern and output</p>
               <h2 id="pattern-title">Configure the grid</h2>
@@ -119,21 +90,22 @@
               </select>
             </label>
 
-            <label class="field" for="print-width">
-              <span>Composite print width</span>
-              <span class="input-with-suffix"><input id="print-width" type="number" min="25" max="300" step="1" value="100" inputmode="decimal"><span>mm</span></span>
-            </label>
+            <div class="field" id="movement-distance-settings">
+              <label for="movement-cycles"><span>Overlay movement distance</span></label>
+              <span class="input-with-suffix"><input id="movement-cycles" type="number" min="1" step="1" value="1" inputmode="numeric"><span>cycles</span></span>
+              <small class="field-note">One cycle reveals every selected frame once.</small>
+            </div>
 
             <div class="field" id="slice-settings">
-              <label for="slice-width"><span>Slice width</span></label>
-              <div class="input-pair">
-                <input id="slice-width" type="number" min="0.01" max="20" step="0.01" value="0.5" inputmode="decimal">
-                <select id="slice-unit" aria-label="Slice width unit">
-                  <option value="mm">mm</option>
-                  <option value="px">px</option>
-                </select>
-              </div>
-              <small class="field-note">Each opening is one slice; each barrier uses the remaining frame slices. Chessboard cells are square. Widths snap to whole pixels; the result reports actual pixel and millimeter sizes.</small>
+              <label for="slice-width"><span>Slice width <small>px</small></span></label>
+              <input id="slice-width" type="number" min="1" max="1600" step="1" value="4" inputmode="numeric">
+              <small class="field-note">Each opening is one slice; each barrier uses the remaining frame slices.</small>
+            </div>
+
+            <div class="field" id="pattern-height-settings" hidden>
+              <label for="pattern-height"><span>Pattern height</span></label>
+              <span class="input-with-suffix"><input id="pattern-height" type="number" min="0" max="1600" step="1" value="40" inputmode="numeric"><span>px</span></span>
+              <small class="field-note">Peak-to-peak height for sinus and zigzag paths.</small>
             </div>
 
             <div class="field" id="radial-settings" hidden>
@@ -151,7 +123,7 @@
 
         <section id="results" class="step-card results-card" aria-labelledby="preview-title" hidden>
           <div class="step-heading results-heading">
-            <span class="step-number">04</span>
+            <span class="step-number">03</span>
             <div>
               <p class="eyebrow">Preview and download</p>
               <h2 id="preview-title">Composite preview</h2>
@@ -178,7 +150,7 @@
             <div class="print-note">
               <h3>Printing instructions</h3>
               <ol>
-                <li>Print the composite at <strong id="print-width-instructions">100 mm</strong> wide and the overlay PNG on transparent film at the same scale. Choose actual size / 100% for both — do not use “fit to page”.</li>
+                <li>Print the composite at <strong id="print-width-instructions">150 mm</strong> wide and the overlay PNG on transparent film at the same scale. Choose actual size / 100% for both — do not use “fit to page”.</li>
                 <li>Both downloads include print-size metadata. Align the overlay’s center over the composite.</li>
                 <li>Slide the overlay in the chosen movement direction, or rotate it around the center for radial movement.</li>
               </ol>

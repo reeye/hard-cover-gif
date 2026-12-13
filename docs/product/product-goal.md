@@ -10,25 +10,25 @@ A web tool that lets anyone create barrier-grid animations, hosted as a GitHub P
 Creating barrier-grid animations requires interlacing frames and producing a matching barrier grid by hand or with niche tools.
 
 ## Desired outcome
-Users can preview the barrier-grid effect in a browser and download two print-faithful PNG images: a composite image made from selected frames and its matching barrier-grid overlay, intended for printing on transparent film. For linear movement, the overlay is centered and extends to 1.5× the composite dimension along the movement axis; for radial movement, it is only large enough to cover the composite corners through a full rotation. Users select 2–4 frames from individually uploaded still images or an animated GIF.
+Users can preview the barrier-grid effect in a browser and download two print-faithful PNG images: a composite image made from selected frames and its matching barrier-grid overlay, intended for printing on transparent film. For linear movement, the overlay is centered, at least 1.5× the composite dimension along the movement axis, and extends farther when needed to cover the user's selected travel distance; for radial movement, it is only large enough to cover the composite corners through a full rotation. Users select 2–4 frames from individually uploaded still images or an animated GIF.
 
 ## Scope
 - Browser-based tool for creating barrier-grid animations.
 - Users can provide individually uploaded still images or an animated GIF, then select 2–4 source frames.
 - Still-image inputs support PNG, JPEG, and WebP.
 - Users can reorder the selected frames before generating the output; GIF frames begin in their original order.
-- The default shared output canvas uses the first selected image's aspect ratio and shows the full image at its default zoom. Fit frames with other aspect ratios proportionally into that canvas, with transparent margins instead of cropping. Users can still adjust a shared crop aspect ratio and crop/position for all selected frames.
-- Show a still composite made from all selected frames as soon as at least two valid frames are selected, without the barrier overlay. Update it when frame selection, ordering, crop, or relevant generation settings change. After generation, keep the overlay stationary at its initial position; users inspect its effect by dragging only, including touch dragging, without automatic motion.
+- For linear movement, the output canvas uses the first selected image's aspect ratio and shows that full image; radial movement uses a square canvas. Fit frames with other aspect ratios proportionally into the same canvas, with transparent margins instead of cropping. Show a looping preview of the selected frames, in their chosen order, directly below the frame-selection panel in Source Images.
+- Show a still composite made from all selected frames as soon as at least two valid frames are selected, without the barrier overlay. Update it when frame selection, ordering, or relevant generation settings change. After generation, keep the overlay stationary at its initial position; users inspect its effect by dragging only, including touch dragging, without automatic motion.
 - Users can download separate lossless PNGs for the composite image and barrier-grid overlay. Preserve their generated pixel dimensions, pixel values, and metadata; do not resample or automatically fit them for printing.
-- Users can set the composite image's intended print width in millimeters; the editable default is 100 mm, and both files use the same intended physical scale. If either file cannot fit on an A4 page at its intended scale in either portrait or landscape orientation, show a non-blocking warning, keep downloads available, and instruct users to print at actual size (100%), not fit-to-page.
-- For linear movement, users can adjust slice width in millimeters or pixels, with a default value. With _n_ frames, each transparent opening is one slice wide and each opaque barrier is (_n_ − 1) slices wide. Slice widths and canvas dimensions use whole pixels; round millimeter conversions to the nearest pixel and show the resulting pixel and millimeter values.
+- The composite print width is fixed at 150 mm (150% of the previous 100 mm default); both files use the same physical pixel scale. If either file cannot fit on an A4 page at its intended scale in either portrait or landscape orientation, show a non-blocking warning, keep downloads available, and instruct users to print at actual size (100%), not fit-to-page.
+- For linear movement, users set slice width in whole pixels only, with a default of 4 px. With _n_ frames, each transparent opening is one slice wide and each opaque barrier is (_n_ − 1) slices wide.
 - Source images are processed in the browser and are not uploaded to a server.
 - Movement is selected separately from barrier pattern: Horizontal, Vertical, or Radial. Horizontal and Vertical describe linear overlay travel, with barriers perpendicular to movement. Linear styles are Straight line (default), Sinus curve, Chessboard, and Zigzag; radial styles are Spiral (default) and Multiple rings. Horizontal movement is the default, preserving the previous vertical-barrier orientation.
-- For linear movement, the overlay is 1.5× the composite dimension along the movement axis, centered with the extra extent split across both ends, and matches the composite perpendicular to movement. This sizing rule does not apply to radial movement.
+- For linear movement, users choose a whole number of complete movement cycles (1 by default). Keep the overlay at least 1.5× the composite dimension along the movement axis, centered with the extra extent split across both ends; extend it farther when the selected travel requires. It matches the composite perpendicular to movement. This sizing rule does not apply to radial movement.
 - Radial mode uses the same source-frame workflow and two PNG downloads as linear mode, with a square composite and an overlay that rotates around a fixed center. Size the radial overlay only as needed to cover the composite corners through a full rotation.
 - Spiral uses a continuous path around the center; Multiple rings uses distinct concentric bands. Retain the 8–128 radial-cycle control (48 default) as density and use matching selected-frame phase in the composite and overlay. Radial overlays use the minimum centered disk that covers the composite corners, independent of linear sizing.
 - The overlay uses black opaque barriers with transparent openings; users do not choose a barrier color.
-- Wave and sawtooth patterns remain deferred beyond this iteration.
+- The existing Sinus curve and Zigzag patterns expose a shared peak-to-peak height control in pixels. Other wave and sawtooth styles remain deferred.
 - The barrier-grid overlay is intended to be printed on transparent film and aligned over the composite image.
 - The site includes printing instructions for transparent film and preserving output scale.
 - The interface uses light neutral surfaces, dark readable text, and one muted blue-gray accent; retain serif headings and remove decorative oval art and playful or filler copy.
@@ -86,6 +86,12 @@ This table preserves the decision history; later entries update earlier details 
 | 2026-12-10 | Keep linear slice and canvas geometry in whole pixels, round millimeter slice conversion to the nearest pixel and show the resulting size, and center a 1.5× linear overlay along the movement axis; radial overlays are sized only to cover the composite corners through rotation. | #19 |
 | 2026-12-10 | Keep the composite and overlay as separate print-faithful PNGs at the same intended physical scale without resampling or A4 fitting; warn non-blockingly when either cannot fit A4 in either orientation and instruct printing at actual size (100%). | #19 |
 | 2026-12-10 | Implement radial Spiral and Multiple rings with matching selected-frame phase, 8–128 density cycles (48 default), and a minimum centered corner-covering disk; radial sizing is independent of linear 1.5× sizing. | #22 |
+| 2026-12-13 | Default GIF selection to the first, one-third, and two-thirds frames (for example, frames 1, 5, and 9 of a 12-frame GIF). | #39 |
+| 2026-12-13 | Replace the crop step with a looping selected-frame preview in Source Images; fit every frame into a canvas based on the first selected image, without user crop controls. | #37 |
+| 2026-12-13 | Fix the composite print width at 150 mm, based on 150% of the former 100 mm default, and use pixel-only slice widths (4 px default). | #36, #42 |
+| 2026-12-13 | Let users choose complete linear movement cycles; enlarge the overlay beyond its 1.5× minimum when needed to cover the requested travel. | #44 |
+| 2026-12-13 | Expose a pixel-based peak-to-peak height control for the existing Sinus curve and Zigzag patterns. | #40 |
+| 2026-12-13 | Update the app mark to show two offset barrier-grid miniatures and remove the header's local-device notice. | #35, #45 |
 
 ## Change log
 | Date | Change | Source |
@@ -120,3 +126,4 @@ This table preserves the decision history; later entries update earlier details 
 | 2026-12-08 | Specified black opaque barriers and transparent openings without a color picker. | User clarification |
 | 2026-12-10 | Updated the current scope and added the confirmed next-iteration decisions from #19 while retaining earlier decision history. | #19 |
 | 2026-12-10 | Replaced the old equal-angle sector geometry with Spiral and Multiple rings radial patterns. | #22 |
+| 2026-12-13 | Added the issues #35–#45 updates for GIF defaults, source preview, fixed print sizing, pixel slices, linear travel distance, pattern height, demo artwork, radial overlay shape, and app icon. | #35–#45 |

@@ -1,6 +1,6 @@
 # Hard Cover GIF
 
-Create barrier-grid animations from still images or animated GIFs. The app is a static browser tool: selected images are decoded, cropped, interlaced, and exported locally; no image data is sent to a server.
+Create barrier-grid animations from still images or animated GIFs. The app is a static browser tool: selected images are decoded, framed, interlaced, and exported locally; no image data is sent to a server.
 
 ## Try it
 
@@ -11,7 +11,7 @@ Pushes to `main` publish the development preview; version tags (`v*`) publish th
 
 ## Use
 
-Open `site/index.html` from a static web server or the published Pages site. Choose 2–4 PNG, JPEG, or WebP images, or one animated GIF; set their order, shared crop, movement, barrier pattern, slice/radial density, and intended print width; then generate, preview, and download the composite and overlay PNGs.
+Open `site/index.html` from a static web server or the published Pages site. Choose 2–4 PNG, JPEG, or WebP images, or one animated GIF; set their order, movement, barrier pattern, pixel slice width, linear travel cycles, and radial density; then preview and download the composite and overlay PNGs. The composite print width is fixed at 150 mm, and a built-in example is available to try the finished workflow.
 
 The downloads include print-resolution metadata. Print at actual size / 100% rather than using “fit to page”; use the same scale for both images and align the overlay's center with the composite.
 
