@@ -1,4 +1,15 @@
 const LINEAR_BARRIER_PATTERNS = ["straight", "sinus", "chessboard", "zigzag"];
+export const LINEAR_PATTERNS_WITH_HEIGHT = Object.freeze(["sinus", "zigzag"]);
+
+export function getLinearPatternHeight({ barrierPattern, patternHeightPx }) {
+  if (!LINEAR_PATTERNS_WITH_HEIGHT.includes(barrierPattern)) {
+    return null;
+  }
+  if (!Number.isInteger(patternHeightPx) || patternHeightPx < 0) {
+    throw new RangeError("Pattern height must be a non-negative whole number of pixels.");
+  }
+  return patternHeightPx;
+}
 
 export function createCompositeCacheKey({
   frameIds,
@@ -248,10 +259,10 @@ export function createLinearOverlay({
 
 function getLinearPatternDisplacements({ acrossLength, slicePx, frameCount, barrierPattern, patternHeightPx = null }) {
   const cyclePx = frameCount * slicePx;
-  const waveHeightPx = patternHeightPx ?? cyclePx;
-  if (!Number.isInteger(waveHeightPx) || waveHeightPx < 0) {
-    throw new RangeError("Pattern height must be a non-negative whole number of pixels.");
-  }
+  const waveHeightPx = getLinearPatternHeight({
+    barrierPattern,
+    patternHeightPx: patternHeightPx ?? cyclePx,
+  }) ?? cyclePx;
   const waveAmplitudePx = waveHeightPx / 2;
   // Sinus and zigzag offsets use one complete wave across the perpendicular axis.
   return Array.from({ length: acrossLength }, (_, acrossCoordinate) => {

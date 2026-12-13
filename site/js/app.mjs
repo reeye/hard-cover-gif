@@ -7,7 +7,9 @@ import {
   getContainLayout,
   getCoverLayout,
   getLinearGeometry,
+  getLinearPatternHeight,
   getLinearSliceSize,
+  LINEAR_PATTERNS_WITH_HEIGHT,
 } from "./core.mjs";
 import { decodeGif, getDefaultGifFrameIndices } from "./gif.mjs";
 import {
@@ -353,9 +355,12 @@ function getGenerationSettings(frameCount) {
     if (!Number.isSafeInteger(movementCycles) || movementCycles < 1) {
       throw new RangeError("Choose a positive whole number of overlay movement cycles.");
     }
-    patternHeightPx = Number(elements.patternHeight.value);
-    if (!Number.isInteger(patternHeightPx) || patternHeightPx < 0 || patternHeightPx > MAX_OUTPUT_SIDE) {
-      throw new RangeError(`Pattern height must be a whole number between 0 and ${MAX_OUTPUT_SIDE} pixels.`);
+    patternHeightPx = getLinearPatternHeight({
+      barrierPattern,
+      patternHeightPx: Number(elements.patternHeight.value),
+    }) ?? DEFAULT_PATTERN_HEIGHT_PX;
+    if (patternHeightPx > MAX_OUTPUT_SIDE) {
+      throw new RangeError(`Pattern height cannot exceed ${MAX_OUTPUT_SIDE} pixels.`);
     }
   } else if (mode === "radial") {
     if (!["spiral", "multiple-rings"].includes(radialGeometry)) {
@@ -617,7 +622,7 @@ function updateMovementControls() {
   elements.barrierPatternField.hidden = false;
   elements.sliceSettings.hidden = radial;
   elements.movementDistanceSettings.hidden = radial;
-  elements.patternHeightSettings.hidden = radial || !["sinus", "zigzag"].includes(state.linearPattern);
+  elements.patternHeightSettings.hidden = radial || !LINEAR_PATTERNS_WITH_HEIGHT.includes(state.linearPattern);
   elements.radialSettings.hidden = !radial;
   if (radial) {
     const patternName = state.radialGeometry === "multiple-rings" ? "Multiple rings" : "Spiral";
@@ -870,7 +875,7 @@ function renderOutputSummary() {
     chessboard: "Chessboard",
     zigzag: "Zigzag",
   }[output.barrierPattern];
-  const linearHeight = ["sinus", "zigzag"].includes(output.barrierPattern)
+  const linearHeight = LINEAR_PATTERNS_WITH_HEIGHT.includes(output.barrierPattern)
     ? ` · ${output.patternHeightPx} px height`
     : "";
   const patternLabel = output.mode === "radial"
@@ -1174,7 +1179,7 @@ elements.sourcePreviewToggle.addEventListener("click", () => {
 elements.movement.addEventListener("change", () => {
   updateMovementControls();
   renderSourcePreview();
-  refreshAfterSettingsChange({ generate: true });
+  refreshAfterSettingsChange();
 });
 elements.barrierPattern.addEventListener("change", () => {
   if (elements.movement.value === "radial") {
@@ -1188,9 +1193,6 @@ elements.barrierPattern.addEventListener("change", () => {
 for (const control of [elements.sliceWidth, elements.movementCycles, elements.patternHeight, elements.radialCycles]) {
   control.addEventListener("input", () => {
     refreshAfterSettingsChange();
-  });
-  control.addEventListener("change", () => {
-    refreshAfterSettingsChange({ generate: true });
   });
 }
 
