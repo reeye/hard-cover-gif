@@ -8,6 +8,7 @@ import {
   getLinearGeometry,
   getLinearMovementRange,
   getLinearOverlayGeometry,
+  getLinearPatternHeight,
   getLinearSliceSize,
   getContainLayout,
   getRadialGeometry,
@@ -307,6 +308,19 @@ for (const { pattern, rows } of waveHeightCases) {
   }
 }
 console.log("Passed: sinus and zigzag pattern height aligns between composite and overlay.");
+
+if (getLinearPatternHeight({ barrierPattern: "straight", patternHeightPx: Number.NaN }) !== null
+  || getLinearPatternHeight({ barrierPattern: "chessboard", patternHeightPx: -1 }) !== null
+  || getLinearPatternHeight({ barrierPattern: "sinus", patternHeightPx: 20 }) !== 20
+  || getLinearPatternHeight({ barrierPattern: "zigzag", patternHeightPx: 40 }) !== 40) {
+  throw new Error("Only sinus and zigzag patterns use their configured height.");
+}
+assertThrows(
+  () => getLinearPatternHeight({ barrierPattern: "sinus", patternHeightPx: Number.NaN }),
+  RangeError,
+  "An invalid height cannot be used by a height-controlled pattern.",
+);
+console.log("Passed: hidden pattern heights are ignored unless that pattern uses them.");
 
 const selectedOrderColors = [[0, 0, 255], [255, 0, 0], [0, 255, 0]];
 const selectedOrderFrames = selectedOrderColors.map((color) => solidImageFrame(12, 1, color));
